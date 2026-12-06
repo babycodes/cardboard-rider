@@ -1,6 +1,8 @@
 extends CharacterBody2D
 ## Patrolling cardboard robot. Jump on it to flatten it; touching it hurts.
 
+const Suit := preload("res://scripts/cardboard_suit.gd")
+
 const GRAVITY := 1500.0
 const SPEED := 95.0
 const SPRITE_SCALE := 0.5
@@ -18,6 +20,7 @@ const FRAMES := {
 
 var direction := -1.0
 var defeated := false
+var frozen := 0.0
 
 
 func _ready() -> void:
@@ -47,8 +50,11 @@ func _build_frames() -> SpriteFrames:
 func _physics_process(delta: float) -> void:
 	if defeated:
 		return
+	frozen = maxf(0.0, frozen - delta)
+	sprite.modulate = Color("#81e4ff") if frozen > 0.0 else Color.WHITE
+	sprite.speed_scale = 0.0 if frozen > 0.0 else 1.0
 	velocity.y = minf(velocity.y + GRAVITY * delta, 950.0)
-	velocity.x = direction * SPEED
+	velocity.x = 0.0 if frozen > 0.0 else direction * SPEED
 
 	if global_position.x <= patrol_left:
 		direction = 1.0
@@ -65,8 +71,18 @@ func _on_hitbox_body_entered(body: Node2D) -> void:
 	var from_above: bool = body.global_position.y < global_position.y - 40.0 and body.velocity.y > 80.0
 	if from_above:
 		_defeat(body)
-	else:
+	elif frozen <= 0.0:
 		body.take_damage(global_position)
+
+
+func take_element_hit(element: int) -> void:
+	if defeated:
+		return
+	if element == Suit.FIRE:
+		_defeat(null)
+	elif element == Suit.ICE:
+		frozen = 2.2
+		Game.message_requested.emit("Box Bot membeku!")
 
 
 func _defeat(player: Node2D) -> void:
@@ -74,7 +90,7 @@ func _defeat(player: Node2D) -> void:
 	set_physics_process(false)
 	velocity = Vector2.ZERO
 	Sfx.play("hit", -4.0)
-	if player.has_method("bounce"):
+	if is_instance_valid(player) and player.has_method("bounce"):
 		player.bounce()
 	Game.message_requested.emit("Box Bot terlipat!")
 	var tween := create_tween()

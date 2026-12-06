@@ -1,94 +1,45 @@
-# Kardus Adventure — Vertical Slice
+# Cardboard Rider
 
-Platformer 2D di Godot 4.7 berdasarkan `PANDUAN_PRODUKSI.md`. Satu rute halaman:
-mulai sebagai anak tanpa armor, kumpulkan 3 serpihan kardus, rakit kostum di meja,
-lewati Box Bot, aktifkan checkpoint, dan keluar lewat pintu.
+Platformer 2D di Godot 4.7. Temukan dua pelindung tangan, dua pelindung kaki, dan satu helm. Setiap potongan langsung muncul pada kostum. Bawa kelimanya ke meja rakit untuk mengaktifkan jurus.
 
 ## Menjalankan
 
-```bash
-./play.sh                 # atau:
-godot --path .
-```
-
-Godot 4.7.2 portable ada di `../../software/godot/Godot_v4.7.2-stable_linux.x86_64`
-(path lengkap: `/mnt/data/CLAUDE/blender-mcp/software/godot/`).
-
-## Kontrol
+Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `project.godot` di Godot Editor.
 
 | Input | Aksi |
 |---|---|
-| A/D atau ←/→ | Jalan |
-| Space / Z | Lompat (ada coyote time + jump buffer) |
+| A/D atau ←/→ | Lari dan berbalik |
+| Space atau Z | Lompat. Tahan untuk melompat lebih tinggi |
 | W/S atau ↑/↓ | Panjat tangga |
-| E | Interaksi (meja rakit) |
+| E | Aktifkan kostum di meja rakit |
+| X | Gunakan jurus |
+| Q | Ganti elemen |
 | R | Respawn ke checkpoint |
-| F2 | Mulai ulang run (hapus progres) |
+| F2 | Mulai ulang dan kosongkan progres |
 | F11 | Fullscreen |
 
-## Alur
+## Rute dan jurus
 
-1. Ambil **Shard1** di dekat start, **Shard2** di atas peti, **Shard3** setelah lubang.
-2. Di meja rakit (x≈1400) tekan **E** → `armor_stage` naik 0→1, animasi `Unlock`.
-3. Lewati **Box Bot** (lompat di atasnya untuk melipatnya, sentuhan samping = 1 hati).
-4. Opsional: panjat tangga ke platform atas (ada shard bonus); **Checkpoint** ada di ground.
-5. Sentuh **Exit** → panel LEVEL SELESAI.
+1. Ambil potongan dekat titik awal, di atas peti pertama, dan setelah lubang pertama.
+2. Panjat tangga dan lompat ke kanan untuk mengambil helm di platform atas.
+3. Ambil pelindung kaki yang tersisa di atas peti setelah checkpoint, lalu gunakan meja rakit kedua.
+4. Coba jurus pada Box Bot terakhir sebelum pintu keluar.
 
-Hati: 3. Habis → respawn di checkpoint. Jatuh ke lubang → respawn di checkpoint.
-Progres (`shards`, `armor_stage`, checkpoint) tersimpan otomatis di
-`user://save_kardus.json` (`~/.local/share/godot/app_userdata/Kardus Adventure/`).
-
-## Yang sudah diimplementasikan
-
-- State terpisah **Grounded / Airborne / Climbing** (gravitasi mati saat panjat).
-- Progres `shards` dan `armor_stage` terpisah; ambang 3/6/9/12 sudah disiapkan.
-- Sprite per tahap armor 0–4 (Idle, Walk, Run, Jump, Land, Climb, Unlock) hasil ekspor Blender.
-- Collision terpisah dari gambar; platform satu arah; tangga Area2D; lubang mematikan.
-- Shard, meja rakit, checkpoint, exit, Box Bot patroli + stomp, HUD, save/load.
-- Parallax dua lapis dari `level_kit`, audio satu-shot (collect/jump/land/hit/unlock).
-
-## Struktur
-
-```
-game/
-  project.godot
-  scenes/      main, player, box_bot, shard, workbench, checkpoint, exit, hud
-  scripts/     level, player, box_bot, game_state (autoload), sfx, ...
-  assets/
-    sprites/rider/   175 frame (5 tahap × 7 aksi)
-    sprites/box_bot/ 11 frame
-    level/           background, terrain, props, fx, ui, audio dari level_kit
-```
-
-## Regenerasi sprite dari Blender
-
-Dari folder paket (`cardboard rider/`):
-
-```bash
-BLENDER=/mnt/data/CLAUDE/blender-mcp/software/blender-5.3.0-linux-x64/blender
-$BLENDER -b characters/Kardus_Rider.blend --python-exit-code 1 \
-  --python export_sprites.py -- Run 1 11 2 0 game/assets/sprites/rider
-```
-
-Argumen: `ACTION START END STEP STAGE OUT`. Ekspor ulang dengan `STAGE` 0–4.
-
-## Debug
-
-| Env | Fungsi |
+| Elemen | Efek |
 |---|---|
-| `KARDUS_TEST=1` | Smoke test headless: shard, workbench, tangga, checkpoint, exit |
-| `KARDUS_SHOT=1` | Ambil `user://shot.png` lalu keluar |
-| `KARDUS_SHOT_POS=x,y` | Teleport pemain sebelum screenshot |
-| `KARDUS_STAGE=n` | Paksa tahap armor untuk screenshot |
+| Api | Proyektil lurus yang mengalahkan Box Bot |
+| Es | Proyektil yang membekukan Box Bot selama 2,2 detik |
+| Angin | Dorongan ke atas yang dapat dipakai satu kali sampai mendarat |
+
+Progres tersimpan di `user://save_kardus.json`. Simpanan lama tetap memakai ID untuk keempat potongan awal dan posisi checkpoint yang sama. Upgrade lama berdasarkan hitungan serpihan tidak mengaktifkan jurus secara otomatis.
+
+## Edit karakter dan uji
+
+Visual chibi aktif ada di `scripts/rider_visual.gd`. Ukuran badan dan pose dapat diubah di script itu. Collider terpisah ada di `scenes/player.tscn`. `scripts/player.gd` mengatur input, gerakan, dan pemanggilan pose. Aset Blender/PNG terdahulu masih tersedia di repo sebagai referensi desain.
 
 ```bash
-KARDUS_TEST=1 /mnt/data/CLAUDE/blender-mcp/software/godot/Godot_v4.7.2-stable_linux.x86_64 \
-  --headless --path .
+godot --headless --path . --editor --import --quit
+KARDUS_TEST=1 godot --headless --path .
 ```
 
-## Belum dikerjakan (lanjutan sesuai panduan)
-
-- Tahap armor 2–4 di level (ambang 6/9/12, kemampuan dorong kotak, helm/parallax imajinasi).
-- Scout/Guard/Beetle Bot/Box King dan pola Glide/Block/Charge/Stomp.
-- Bengkel top-down (`CharacterBody2D` floating mode).
-- TileMap, HUD/menu final, musik, dan playtest tuning.
+Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleksi lima bagian, meja rakit, ketiga jurus, penyimpanan, checkpoint, dan pintu keluar.
