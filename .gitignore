@@ -1,0 +1,13 @@
+# Godot import cache (regenerated on first open)
+game/.godot/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+
+# Python
+__pycache__/
+*.pyc
