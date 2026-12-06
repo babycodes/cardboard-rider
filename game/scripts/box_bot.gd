@@ -6,6 +6,7 @@ const Suit := preload("res://scripts/cardboard_suit.gd")
 const GRAVITY := 1500.0
 const SPEED := 95.0
 const SPRITE_SCALE := 0.5
+const MAX_HEALTH := 2
 
 const FRAMES := {
 	"idle": [1, 7, 13, 19, 25],
@@ -21,6 +22,8 @@ const FRAMES := {
 var direction := -1.0
 var defeated := false
 var frozen := 0.0
+var health := MAX_HEALTH
+var hit_flash := 0.0
 
 
 func _ready() -> void:
@@ -51,7 +54,8 @@ func _physics_process(delta: float) -> void:
 	if defeated:
 		return
 	frozen = maxf(0.0, frozen - delta)
-	sprite.modulate = Color("#81e4ff") if frozen > 0.0 else Color.WHITE
+	hit_flash = maxf(0.0, hit_flash - delta)
+	sprite.modulate = Color("#81e4ff") if frozen > 0.0 else (Color("#ffbdb2") if hit_flash > 0.0 else Color.WHITE)
 	sprite.speed_scale = 0.0 if frozen > 0.0 else 1.0
 	velocity.y = minf(velocity.y + GRAVITY * delta, 950.0)
 	velocity.x = 0.0 if frozen > 0.0 else direction * SPEED
@@ -76,17 +80,34 @@ func _on_hitbox_body_entered(body: Node2D) -> void:
 
 
 func take_element_hit(element: int) -> void:
-	if defeated:
+	if defeated or element not in [Suit.FIRE, Suit.ICE]:
 		return
-	if element == Suit.FIRE:
-		_defeat(null)
-	elif element == Suit.ICE:
+	if element == Suit.ICE:
 		frozen = 2.2
 		Game.message_requested.emit("Box Bot membeku!")
+	health -= 1
+	hit_flash = .15
+	queue_redraw()
+	if health == 0:
+		_defeat(null)
+	else:
+		Sfx.play("hit", -8.0)
+
+
+func _draw() -> void:
+	if defeated:
+		return
+	for i in MAX_HEALTH:
+		var pip := Vector2((i - (MAX_HEALTH - 1) * .5) * 11.0, -173.0)
+		draw_circle(pip, 5.0, Color("#473344"), true, -1, true)
+		draw_circle(pip, 3.4, Color("#f9d68d") if i < health else Color("#7a6878"), true, -1, true)
 
 
 func _defeat(player: Node2D) -> void:
 	defeated = true
+	health = 0
+	queue_redraw()
+	$Collision.set_deferred("disabled", true)
 	set_physics_process(false)
 	velocity = Vector2.ZERO
 	Sfx.play("hit", -4.0)

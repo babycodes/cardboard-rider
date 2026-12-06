@@ -244,7 +244,13 @@ func load_game() -> void:
 	element = clampi(int(data.get("element", Suit.FIRE)), 0, Suit.ELEMENT_NAMES.size() - 1)
 	hearts = max_hearts
 	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT) if suit_ready else 1
-	campaign_finished = level_number == Campaign.LEVEL_COUNT and data.get("campaign_finished", false) == true
+	var completed: bool = data.get("campaign_finished", false) == true
+	campaign_finished = level_number == Campaign.LEVEL_COUNT and completed
+	# The older campaign ended at 20. Clear its flag without replaying Ratu Layang.
+	if level_number == 20 and completed:
+		level_number = 21
+		checkpoint_pos = spawn_pos
+		return
 	var cp: Variant = data.get("checkpoint", [spawn_pos.x, spawn_pos.y])
 	if typeof(cp) == TYPE_ARRAY and cp.size() == 2:
 		checkpoint_pos = Vector2(float(cp[0]), float(cp[1]))

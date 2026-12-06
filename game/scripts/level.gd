@@ -230,7 +230,7 @@ func _run_smoke_test() -> void:
 	player.facing = 1
 	await _press("element_power")
 	await _wait_frames(34)
-	if not _check("ice freezes real enemy", is_instance_valid(bot) and bot.frozen > 0.0):
+	if not _check("first projectile damages and freezes Box Bot", is_instance_valid(bot) and bot.health == 1 and bot.frozen > 0.0):
 		failures += 1
 	await _wait_frames(10)
 
@@ -244,7 +244,7 @@ func _run_smoke_test() -> void:
 	await _press("cycle_element")
 	await _press("element_power")
 	await _wait_frames(35)
-	if not _check("fire defeats real enemy", Game.element == Game.Suit.FIRE and (not is_instance_valid(bot) or bot.defeated)):
+	if not _check("second projectile defeats Box Bot", Game.element == Game.Suit.FIRE and (not is_instance_valid(bot) or bot.defeated)):
 		failures += 1
 
 	Game.suit_ready = false

@@ -23,6 +23,7 @@ func _run() -> void:
 	await _frames(4)
 	var distinct_kinds := {}
 	var unique_layouts := {}
+	var prior_kinds := {}
 
 	for level in range(1, Layout.LEVEL_COUNT + 1):
 		var map := current_scene
@@ -36,8 +37,25 @@ func _run() -> void:
 			_check("expanded stage %d" % level, map.world_right > 3800.0)
 			if level == 2:
 				await _cross_gap(player, layout.ground[0], layout.ground[1])
+			var roster := {}
+			var fair_health := true
 			for enemy in get_nodes_in_group("enemy"):
+				roster[enemy.kind] = enemy
 				distinct_kinds[enemy.kind] = true
+				if not enemy.boss and enemy.health not in [2, 3]:
+					fair_health = false
+			_check("ordinary enemies have 2–3 health in level %d" % level, fair_health)
+
+			var former_boss := Layout.boss_kind(level - 1)
+			if not former_boss.is_empty():
+				var mini: String = Layout.BOSS_MINIS[former_boss]
+				var debut: String = Layout.DECADE_DEBUTS[floori((level - 1) / 10.0)]
+				_check("level %d introduces a new type and the previous boss as mini" % level,
+					roster.has(mini) and roster.has(debut) and not prior_kinds.has(debut) and not prior_kinds.has(mini))
+				if roster.has(mini):
+					await _mini_combat(player, roster[mini], level)
+			for kind in roster:
+				prior_kinds[kind] = true
 			for i in range(1, layout.ground.size()):
 				var previous: Rect2 = layout.ground[i - 1]
 				var current: Rect2 = layout.ground[i]
@@ -63,17 +81,41 @@ func _run() -> void:
 			await _frames(4)
 
 	_check("layout variation", unique_layouts.size() == Layout.LEVEL_COUNT - 1)
-	_check("enemy roster", distinct_kinds.size() == 6)
+	_check("enemy roster", distinct_kinds.size() == 10)
 	_check("campaign complete", game.campaign_finished and not game.advance_level())
 	game.campaign_finished = false
 	game.level_number = 1
 	game.suit_ready = false
 	game.load_game()
-	_check("save restores completed campaign", game.level_number == 20 and game.suit_ready and game.campaign_finished)
+	_check("save restores completed campaign", game.level_number == Layout.LEVEL_COUNT and game.suit_ready and game.campaign_finished)
+	game.level_number = 20
+	game.checkpoint_pos = Vector2(2320, 640)
+	game.save_game()
+	game.load_game()
+	_check("old completed level-20 save resumes at 21",
+		game.level_number == 21 and game.suit_ready and not game.campaign_finished and game.checkpoint_pos == Layout.SPAWN)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	await create_timer(.45).timeout
 	print("CAMPAIGN TEST SUMMARY failures=%d" % failures)
 	quit(1 if failures > 0 else 0)
+
+
+func _mini_combat(player: CharacterBody2D, enemy: CharacterBody2D, level: int) -> void:
+	var label := "mini in level %d" % level
+	_check(label + " fights as a normal enemy", enemy.mini_boss and not enemy.boss and enemy.maximum == 3 and enemy.airborne == (level == 21))
+	game.element = game.Suit.FIRE
+	enemy.pause = 5.0
+	for expected_health in [2, 1, 0]:
+		player.global_position = enemy.global_position + Vector2(-140, 50.0 - enemy.size.y * .5)
+		player.velocity = Vector2.ZERO
+		player.facing = 1
+		player.power_cooldown = 0.0
+		_check(label + " accepts a shot", player.try_power())
+		await _frames(20)
+		var health_after := int(enemy.health) if is_instance_valid(enemy) else 0
+		_check(label + " health is %d after a real shot" % expected_health, health_after == expected_health)
+		if not is_instance_valid(enemy):
+			return
 
 
 func _cross_gap(player: CharacterBody2D, takeoff: Rect2, landing: Rect2) -> void:

@@ -1,6 +1,14 @@
 extends RefCounted
 
-const LEVEL_COUNT := 20
+const LEVEL_COUNT := 25
+const BOSS_MINIS := {"box_king": "mini_king", "sky_queen": "mini_queen"}
+const ROSTERS := [
+	["sprout", "beetle", "hopper", "kite"],
+	["beetle", "hopper", "kite", "shield", "mini_king"],
+	["kite", "shield", "mini_king", "dart", "mini_queen"],
+]
+const DECADE_DEBUTS := ["", "shield", "dart"]
+const FLIGHT_OFFSETS := {"kite": 104.0, "mini_queen": 114.0, "dart": 92.0}
 const SPAWN := Vector2(220, 640)
 const AREAS := ["Halaman Bengkel", "Hutan Lipatan", "Reruntuhan Kardus", "Kepulauan Awan"]
 const SKY := ["eccfa1", "adcbb1", "eab789", "a7cade"]
@@ -14,7 +22,7 @@ static func biome(level: int) -> int:
 
 
 static func boss_kind(level: int) -> String:
-	if level <= 0 or level % 10 != 0:
+	if level <= 0 or level > LEVEL_COUNT or level % 10 != 0:
 		return ""
 	return "box_king" if level % 20 == 10 else "sky_queen"
 
@@ -35,6 +43,10 @@ static func build(level: int) -> Dictionary:
 			"exit": Vector2(4580, 640),
 		}
 
+	var decade := floori((level - 1) / 10.0)
+	var roster: Array = ROSTERS[decade]
+	var previous_boss := boss_kind(level - 1)
+	var mini: String = BOSS_MINIS.get(previous_boss, "")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 9647 + level * 9091
 	var ground: Array[Rect2] = []
@@ -53,8 +65,13 @@ static func build(level: int) -> Dictionary:
 		if field >= 2:
 			platforms.append(Rect2(platform_x + 235, platform_y - 90, 190, 32))
 		if section > 0 and section < route_sections - 1:
-			var kind: String = ["sprout", "beetle", "hopper", "kite"][(section + level) % 4]
-			enemies.append(_enemy(kind, x + width * 0.61, top - (104.0 if kind == "kite" else 0.0), 142))
+			var kind: String = roster[(section + level) % roster.size()]
+			if not mini.is_empty():
+				if section == 1:
+					kind = mini
+				elif section == 2:
+					kind = DECADE_DEBUTS[decade]
+			enemies.append(_enemy(kind, x + width * 0.61, top - float(FLIGHT_OFFSETS.get(kind, 0.0)), 142))
 			if field >= 2 and section % 2 == 1:
 				enemies.append(_enemy("kite", platform_x + 360, platform_y - 83, 118))
 		if section == floori(route_sections / 2.0):
