@@ -1,4 +1,5 @@
 extends Node
+const Campaign := preload("res://scripts/campaign_layout.gd")
 const Suit := preload("res://scripts/cardboard_suit.gd")
 
 signal shards_changed(total: int)
@@ -20,6 +21,10 @@ var hearts := 3
 var max_hearts := 3
 var checkpoint_pos := Vector2(220, 640)
 var level_finished := false
+var level_number := 1
+var campaign_finished := false
+var transitioning := false
+var preview_run := false
 var spawn_pos := Vector2(220, 640)
 var save_path := SAVE_PATH
 var pending_confirm := ""
@@ -30,6 +35,15 @@ func _ready() -> void:
 	_register_inputs()
 	if OS.get_environment("KARDUS_TEST") == "1":
 		save_path = "user://cardboard_rider_smoke_%d.json" % OS.get_process_id()
+	var preview := OS.get_environment("KARDUS_PREVIEW_LEVEL")
+	if preview.is_valid_int() and OS.get_environment("KARDUS_TEST") != "1":
+		preview_run = true
+		level_number = clampi(int(preview), 1, Campaign.LEVEL_COUNT)
+		if level_number > 1:
+			collected_shards.assign(Suit.PART_IDS.keys())
+			shards = collected_shards.size()
+			suit_ready = true
+		return
 	load_game()
 
 
@@ -57,6 +71,8 @@ func _add_action(action: StringName, keys: Array) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interact") and not event.is_echo() and level_finished:
+		advance_level()
 	if event.is_action_pressed("toggle_fullscreen"):
 		var mode := DisplayServer.window_get_mode()
 		if mode == DisplayServer.WINDOW_MODE_FULLSCREEN:
@@ -129,7 +145,7 @@ func assemble_suit() -> bool:
 		return false
 	suit_ready = true
 	suit_changed.emit()
-	message_requested.emit("Kostum lengkap! X untuk jurus, Q untuk ganti elemen")
+	message_requested.emit("Kostum lengkap! J untuk jurus, U untuk ganti elemen")
 	save_game()
 	return true
 
@@ -170,17 +186,37 @@ func finish_level() -> void:
 	if level_finished:
 		return
 	level_finished = true
+	if level_number == Campaign.LEVEL_COUNT:
+		campaign_finished = true
+		save_game()
+
+
+func advance_level() -> bool:
+	if transitioning or not level_finished or campaign_finished or level_number >= Campaign.LEVEL_COUNT:
+		return false
+	transitioning = true
+	level_number += 1
+	pending_confirm = ""
+	checkpoint_pos = spawn_pos
+	reset_hearts()
+	save_game()
+	get_tree().call_deferred("reload_current_scene")
+	return true
 
 
 # ---------------------------------------------------------------------------
 # Save / load
 # ---------------------------------------------------------------------------
 func save_game() -> void:
+	if preview_run:
+		return
 	var data := {
 		"shards": shards,
 		"collected": collected_shards,
 		"suit_ready": suit_ready,
 		"element": element,
+		"level": level_number,
+		"campaign_finished": campaign_finished,
 		"checkpoint": [checkpoint_pos.x, checkpoint_pos.y],
 	}
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
@@ -207,7 +243,9 @@ func load_game() -> void:
 	suit_ready = data.get("suit_ready", false) == true and part_mask() == Suit.FULL
 	element = clampi(int(data.get("element", Suit.FIRE)), 0, Suit.ELEMENT_NAMES.size() - 1)
 	hearts = max_hearts
-	var cp: Variant = data.get("checkpoint", [220, 640])
+	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT) if suit_ready else 1
+	campaign_finished = level_number == Campaign.LEVEL_COUNT and data.get("campaign_finished", false) == true
+	var cp: Variant = data.get("checkpoint", [spawn_pos.x, spawn_pos.y])
 	if typeof(cp) == TYPE_ARRAY and cp.size() == 2:
 		checkpoint_pos = Vector2(float(cp[0]), float(cp[1]))
 
@@ -217,6 +255,8 @@ func restart_run() -> void:
 	collected_shards.clear()
 	suit_ready = false
 	element = Suit.FIRE
+	level_number = 1
+	campaign_finished = false
 	hearts = max_hearts
 	checkpoint_pos = spawn_pos
 	level_finished = false

@@ -12,6 +12,11 @@ var message_label: Label
 var prompt_label: Label
 var confirm_label: Label
 var complete_panel: Control
+var complete_title: Label
+var complete_subtitle: Label
+var level_label: Label
+var boss_label: Label
+var boss_bar: ProgressBar
 var message_tween: Tween
 
 
@@ -51,6 +56,8 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
+	level_label = _label("", 21)
+	column.add_child(level_label)
 	shards_label = _label("Bagian kostum: 0/5", 22)
 	stage_label = _label("Anak biasa", 22)
 	column.add_child(shards_label)
@@ -67,6 +74,22 @@ func _build() -> void:
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		hearts_row.add_child(icon)
 		heart_icons.append(icon)
+
+	var boss_panel := VBoxContainer.new()
+	boss_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	boss_panel.offset_left = -210.0
+	boss_panel.offset_right = 210.0
+	boss_panel.offset_top = 22.0
+	root.add_child(boss_panel)
+	boss_label = _label("", 23)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_panel.add_child(boss_label)
+	boss_bar = ProgressBar.new()
+	boss_bar.custom_minimum_size.y = 16.0
+	boss_bar.show_percentage = false
+	boss_panel.add_child(boss_bar)
+	boss_label.hide()
+	boss_bar.hide()
 
 	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · J jurus · U ganti elemen · R respawn · F2 ulang", 17)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -114,13 +137,24 @@ func _build() -> void:
 	column2.add_theme_constant_override("separation", 20)
 	center.add_child(column2)
 
-	var title := _label("LEVEL SELESAI!", 64)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column2.add_child(title)
+	complete_title = _label("", 64)
+	complete_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column2.add_child(complete_title)
+	complete_subtitle = _label("", 24)
+	complete_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column2.add_child(complete_subtitle)
 
-	var sub := _label("Cardboard Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang (tekan 2×)", 24)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column2.add_child(sub)
+
+func set_level_title(number: int, area: String) -> void:
+	level_label.text = "Level %02d  ·  %s" % [number, area]
+
+
+func update_boss(title: String, current: int, maximum: int) -> void:
+	boss_label.text = title
+	boss_bar.max_value = maximum
+	boss_bar.value = current
+	boss_label.visible = current > 0
+	boss_bar.visible = current > 0
 
 
 func _label(text: String, size: int) -> Label:
@@ -142,7 +176,7 @@ func refresh() -> void:
 func _on_suit_changed() -> void:
 	shards_label.text = "Bagian kostum: %d/5" % Game.part_count()
 	if Game.suit_ready:
-		stage_label.text = "Jurus %s  [X]" % Suit.ELEMENT_NAMES[Game.element]
+		stage_label.text = "Jurus %s  [J]" % Suit.ELEMENT_NAMES[Game.element]
 		stage_label.modulate = Suit.COLORS[Game.element]
 		return
 	var slots: Array[String] = []
@@ -184,6 +218,8 @@ func clear_confirm() -> void:
 
 
 func show_complete() -> void:
+	complete_title.text = "KAMPANYE SELESAI!" if Game.campaign_finished else "LEVEL %02d SELESAI!" % Game.level_number
+	complete_subtitle.text = "Kamu menaklukkan Raja Kardus dan Ratu Layang.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0

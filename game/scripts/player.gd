@@ -84,7 +84,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 2000.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
-		sprite.pose(delta, "idle", velocity, facing)
+		sprite.pose(delta, "idle", velocity, facing, is_on_floor())
 		return
 
 	if global_position.y > 880.0:
@@ -233,7 +233,7 @@ func _update_animation(delta: float) -> void:
 		target = "land"
 	elif absf(velocity.x) > 20.0:
 		target = "run"
-	sprite.pose(delta, target, velocity, facing)
+	sprite.pose(delta, target, velocity, facing, is_on_floor())
 
 
 func _blink() -> void:

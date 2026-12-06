@@ -43,3 +43,29 @@ KARDUS_TEST=1 godot --headless --path .
 ```
 
 Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleksi lima bagian, meja rakit, ketiga jurus, penyimpanan, checkpoint, dan pintu keluar.
+
+## Kampanye 20 level
+
+| Level | Area | Tantangan |
+|---|---|---|
+| 1–5 | Halaman Bengkel | Rakit kostum di level 1, lalu lewati rute halaman yang lebih panjang |
+| 6–10 | Hutan Lipatan | Jalur bercelah dan platform bertingkat. Raja Kardus menjaga level 10 |
+| 11–15 | Reruntuhan Kardus | Jalur atas dengan platform lebih tinggi dan musuh udara |
+| 16–20 | Kepulauan Awan | Rute bertingkat. Ratu Layang menjaga level 20 |
+
+Level 2–20 memakai tata letak deterministik berdasarkan nomor level. Tekan **E** sesudah melewati pintu untuk lanjut. Level, kostum, dan checkpoint tersimpan. Boss tanah mengirim gelombang mendatar. Boss udara menebar proyektil dari atas, dan platform arenanya memberi tempat untuk menembak balik. Pintu arena terbuka setelah boss dikalahkan.
+
+Musuh baru terdiri dari **Pot Bot**, **Kumbang Lipat**, **Kelinci Pegas**, dan **Pari Layang**, di samping Box Bot dan kedua boss.
+
+Untuk mencoba arena tanpa mengubah save yang sedang dimainkan, buka dari folder `game/`:
+
+```bash
+KARDUS_PREVIEW_LEVEL=10 godot --path .
+KARDUS_PREVIEW_LEVEL=20 godot --path .
+```
+
+Uji kampanye membuka seluruh level, melanjutkan lewat pintu, memeriksa kontak kaki, dua arena, dan save akhir:
+
+```bash
+godot --headless --path . --script res://tests/campaign_smoke.gd
+```

@@ -1,5 +1,8 @@
 extends Node2D
-## Builds the yard level geometry (visuals are tiled separately from collision).
+## Builds the original yard or a procedural campaign stage.
+const Campaign := preload("res://scripts/campaign_layout.gd")
+const Enemy := preload("res://scripts/campaign_enemy.gd")
+const Scenery := preload("res://scripts/campaign_scenery.gd")
 
 const GROUND_TEX: Texture2D = preload("res://assets/level/terrain/ground.png")
 const PLATFORM_TEX: Texture2D = preload("res://assets/level/terrain/platform.png")
@@ -32,14 +35,28 @@ const LADDER_X := 1900.0
 const LADDER_TOP := 400.0
 const LADDER_BOTTOM := 640.0
 
+var world_right := WORLD_RIGHT
+var field := 0
+var field_tint := Color.WHITE
+var soil := DIRT_COLOR
+var boss: CharacterBody2D
+
 
 func _ready() -> void:
-	Game.level_finished = false
-	_build_ground()
-	_build_platforms()
-	_build_crates()
-	_build_ladder()
+	Game.transitioning = false
+	Game.level_finished = Game.campaign_finished
+	field = Campaign.biome(Game.level_number)
+	if Game.level_number == 1:
+		_build_ground(GROUND_SEGMENTS)
+		_build_platforms(SOLID_PLATFORMS, ONE_WAY_PLATFORMS)
+		_build_crates()
+		_build_ladder()
+	else:
+		_build_campaign()
 	_build_bounds()
+	$HUD.set_level_title(Game.level_number, Campaign.AREAS[field])
+	if Game.campaign_finished:
+		$HUD.show_complete()
 	var player := $Player
 	player.global_position = Game.checkpoint_pos
 	_setup_camera(player)
@@ -48,11 +65,78 @@ func _ready() -> void:
 		var parts := shot_pos.split(",")
 		if parts.size() == 2:
 			player.global_position = Vector2(float(parts[0]), float(parts[1]))
-	Game.message_requested.emit("Temukan lima bagian kostum kardus")
+	if Game.level_number == 1 and not Game.suit_ready:
+		Game.message_requested.emit("Temukan lima bagian kostum kardus")
 	if OS.get_environment("KARDUS_SHOT") == "1":
 		_auto_screenshot()
 	if OS.get_environment("KARDUS_TEST") == "1":
 		_run_smoke_test()
+
+
+func _build_campaign() -> void:
+	for child in get_children():
+		if str(child.name).begins_with("Shard") or child.name in ["Workbench", "FinalWorkbench", "BoxBot", "FinalBoxBot", "ParallaxBackground"]:
+			remove_child(child)
+			child.queue_free()
+
+	var route := Campaign.build(Game.level_number)
+	world_right = route.width
+	field_tint = Color(Campaign.FOREGROUND[field])
+	soil = Color(Campaign.SOIL[field])
+	var backdrop := CanvasLayer.new()
+	backdrop.layer = -15
+	var sky := ColorRect.new()
+	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	sky.color = Color(Campaign.SKY[field])
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop.add_child(sky)
+	add_child(backdrop)
+	var scenery := Scenery.new()
+	scenery.biome = field
+	scenery.width = world_right
+	scenery.z_index = -2
+	add_child(scenery)
+
+	_build_ground(route.ground)
+	_build_platforms([], route.platforms)
+	$Checkpoint.position = route.checkpoint
+	$Exit.position = route.exit
+	for entry in route.enemies:
+		var enemy := Enemy.new()
+		enemy.kind = entry.kind
+		enemy.position = entry.position
+		enemy.roam = entry.roam
+		if enemy.kind == Campaign.boss_kind(Game.level_number):
+			if Game.campaign_finished:
+				enemy.free()
+				continue
+			boss = enemy
+			enemy.defeated.connect(_boss_defeated)
+			enemy.health_changed.connect(_boss_health_changed)
+		add_child(enemy)
+
+
+func _process(_delta: float) -> void:
+	if is_instance_valid(boss) and boss.health > 0 and absf(boss.global_position.x - $Player.global_position.x) < 690.0:
+		$HUD.update_boss(boss.display_title, boss.health, boss.maximum)
+	else:
+		$HUD.update_boss("", 0, 1)
+
+
+func _boss_health_changed(current: int, maximum: int) -> void:
+	$HUD.update_boss(boss.display_title, current, maximum)
+
+
+func _boss_defeated() -> void:
+	Game.message_requested.emit("Boss dikalahkan! Pintu keluar terbuka.")
+
+
+func exit_lock_reason() -> String:
+	if Game.level_number == 1 and not Game.suit_ready:
+		return "Rakit lima bagian kostum sebelum lanjut."
+	if is_instance_valid(boss) and boss.health > 0:
+		return "Kalahkan %s untuk membuka pintu." % boss.display_title
+	return ""
 
 
 # ---------------------------------------------------------------------------
@@ -202,7 +286,7 @@ func _run_smoke_test() -> void:
 func _setup_camera(player: Node) -> void:
 	var camera: Camera2D = player.get_node("Camera2D")
 	camera.limit_left = 0
-	camera.limit_right = int(WORLD_RIGHT)
+	camera.limit_right = int(world_right)
 	camera.limit_top = 0
 	camera.limit_bottom = 900
 	if OS.get_environment("KARDUS_SHOT") == "1":
@@ -231,49 +315,53 @@ func _add_static(rect: Rect2) -> StaticBody2D:
 	return body
 
 
-func _tile(rect: Rect2, texture: Texture2D, tile: Vector2) -> void:
+func _tile(rect: Rect2, texture: Texture2D, tile: Vector2, surface_inset := 0.0) -> void:
 	var y := rect.position.y
 	while y < rect.position.y + rect.size.y:
 		var x := rect.position.x
 		while x < rect.position.x + rect.size.x:
 			var sprite := Sprite2D.new()
 			sprite.texture = texture
-			sprite.position = Vector2(x + tile.x * 0.5, y + tile.y * 0.5)
+			var visible_tile := Vector2(minf(tile.x, rect.end.x - x), minf(tile.y, rect.end.y - y))
+			sprite.region_enabled = true
+			sprite.region_rect = Rect2(Vector2.ZERO, visible_tile)
+			sprite.modulate = field_tint
+			sprite.position = Vector2(x, y - surface_inset) + visible_tile * 0.5
 			$Terrain.add_child(sprite)
 			x += tile.x
 		y += tile.y
 
 
-func _build_ground() -> void:
-	for rect: Rect2 in GROUND_SEGMENTS:
+func _build_ground(segments: Array) -> void:
+	for rect: Rect2 in segments:
 		_add_static(rect)
 		# Grass cap tile row.
 		_tile(Rect2(rect.position, Vector2(rect.size.x, 64)), GROUND_TEX, Vector2(64, 64))
 		# Dirt body below the grass, with faint strata lines.
 		var dirt := ColorRect.new()
-		dirt.color = DIRT_COLOR
+		dirt.color = soil
 		dirt.position = rect.position + Vector2(0, 56)
 		dirt.size = Vector2(rect.size.x, rect.size.y - 56)
 		$Terrain.add_child(dirt)
 		var y: float = rect.position.y + 88.0
 		while y < rect.position.y + rect.size.y:
 			var line := ColorRect.new()
-			line.color = DIRT_LINE
+			line.color = soil.darkened(0.18)
 			line.position = Vector2(rect.position.x, y)
 			line.size = Vector2(rect.size.x, 3)
 			$Terrain.add_child(line)
 			y += 48.0
 
 
-func _build_platforms() -> void:
-	for rect: Rect2 in SOLID_PLATFORMS:
+func _build_platforms(solid: Array, one_way: Array) -> void:
+	for rect: Rect2 in solid:
 		_add_static(rect)
-		_tile(rect, PLATFORM_TEX, Vector2(64, 32))
-	for rect: Rect2 in ONE_WAY_PLATFORMS:
+		_tile(rect, PLATFORM_TEX, Vector2(64, 32), 4.0)
+	for rect: Rect2 in one_way:
 		var body := _add_static(rect)
 		var collision := body.get_child(0) as CollisionShape2D
 		collision.one_way_collision = true
-		_tile(rect, PLATFORM_TEX, Vector2(64, 32))
+		_tile(rect, PLATFORM_TEX, Vector2(64, 32), 4.0)
 
 
 func _build_crates() -> void:
@@ -281,7 +369,9 @@ func _build_crates() -> void:
 		_add_static(rect)
 		var sprite := Sprite2D.new()
 		sprite.texture = CRATE_TEX
-		sprite.scale = rect.size / Vector2(64, 64)
+		sprite.region_enabled = true
+		sprite.region_rect = Rect2(2, 2, 60, 60)
+		sprite.scale = rect.size / sprite.region_rect.size
 		sprite.position = rect.position + rect.size * 0.5
 		$Terrain.add_child(sprite)
 
@@ -321,4 +411,4 @@ func _on_ladder_body_exited(body: Node2D, area: Area2D) -> void:
 
 func _build_bounds() -> void:
 	_add_static(Rect2(-60, -200, 60, 1200))
-	_add_static(Rect2(WORLD_RIGHT, -200, 60, 1200))
+	_add_static(Rect2(world_right, -200, 60, 1200))
