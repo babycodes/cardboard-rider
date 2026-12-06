@@ -56,7 +56,7 @@ Checkpoint aktif saat pemain melewati kolom di atas bendera, tidak harus menyent
 
 ## Edit karakter dan uji
 
-Visual chibi aktif ada di `scripts/rider_visual.gd`. Ukuran badan dan pose dapat diubah di script itu. Collider terpisah ada di `scenes/player.tscn`. `scripts/player.gd` mengatur input, gerakan, dan pemanggilan pose. Aset Blender/PNG terdahulu masih tersedia di repo sebagai referensi desain.
+Visual chibi aktif ada di `scripts/rider_visual.gd`. Ukuran badan dan pose dapat diubah di script itu. Collider terpisah ada di `scenes/player.tscn`. `scripts/player.gd` mengatur input, gerakan, dan pemanggilan pose. Aset karakter lama (model Blender dan frame sprite Rider) sudah dihapus; visual aktif sepenuhnya digambar oleh script.
 
 ```bash
 godot --headless --path . --editor --import --quit
