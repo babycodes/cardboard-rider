@@ -13,10 +13,6 @@ const SPECS := {
 	"kite": ["Pari Layang", Color("#a4c9dc"), Vector2(84, 50), 2, 95.0],
 	"shield": ["Penjaga Perisai", Color("#b97d66"), Vector2(79, 71), 3, 77.0],
 	"dart": ["Kometa Kertas", Color("#ccba7b"), Vector2(76, 47), 2, 121.0],
-	"mini_king": ["Raja Mini", Color("#bf6555"), Vector2(82, 82), 3, 83.0],
-	"mini_queen": ["Ratu Mini", Color("#ae95df"), Vector2(87, 61), 3, 93.0],
-	"box_king": ["Raja Kardus", Color("#bf6555"), Vector2(150, 149), 8, 102.0],
-	"sky_queen": ["Ratu Layang", Color("#ae95df"), Vector2(154, 102), 10, 108.0],
 }
 const INK := Color("#473344")
 
@@ -26,6 +22,10 @@ var home := Vector2.ZERO
 var player: CharacterBody2D
 var hitbox: Area2D
 var size := Vector2.ZERO
+var stride_speed := 0.0
+var base_paint := Color.WHITE
+var royal_profile: Array = []
+var chapter_index := -1
 var health := 0
 var maximum := 0
 var display_title := ""
@@ -42,14 +42,25 @@ var hop_time := 0.8
 
 
 func _ready() -> void:
-	var spec: Array = SPECS[kind]
-	display_title = spec[0]
-	size = spec[2]
-	maximum = spec[3]
+	chapter_index = Layout.boss_index(kind)
+	airborne = Layout.is_airborne(kind)
+	if chapter_index >= 0:
+		royal_profile = Layout.BOSSES[chapter_index]
+		boss = kind == royal_profile[0]
+		mini_boss = not boss
+		display_title = royal_profile[1] if boss else royal_profile[2]
+		base_paint = Color(royal_profile[3])
+		size = (Vector2(154, 102) if airborne else Vector2(150, 149)) if boss else (Vector2(87, 61) if airborne else Vector2(82, 82))
+		maximum = 8 + chapter_index * 2 if boss else 3
+		stride_speed = (108.0 if airborne else 102.0) + chapter_index * 3.5 if boss else (93.0 if airborne else 83.0)
+	else:
+		var spec: Array = SPECS[kind]
+		display_title = spec[0]
+		base_paint = spec[1]
+		size = spec[2]
+		maximum = spec[3]
+		stride_speed = spec[4]
 	health = maximum
-	airborne = Layout.FLIGHT_OFFSETS.has(kind) or kind == "sky_queen"
-	boss = Layout.BOSS_MINIS.has(kind)
-	mini_boss = Layout.BOSS_MINIS.values().has(kind)
 	home = global_position
 	add_to_group("enemy")
 	var center := Vector2(0, -size.y * .5)
@@ -92,7 +103,7 @@ func _physics_process(delta: float) -> void:
 func _move(delta: float, active: bool) -> void:
 	if absf(global_position.x - home.x) >= roam:
 		direction = -signf(global_position.x - home.x)
-	var speed: float = SPECS[kind][4]
+	var speed := stride_speed
 	if kind == "beetle" and active:
 		speed *= 1.35
 	elif kind == "dart":
@@ -127,21 +138,30 @@ func _update_attack(delta: float) -> void:
 
 
 func _fire() -> void:
-	attack_time = 3.3 if mini_boss else (1.55 if health * 2 <= maximum else 2.25)
+	var rhythm: float = royal_profile[6]
+	var aimed_side := 1.0 if player.global_position.x >= global_position.x else -1.0
 	if mini_boss:
-		var side := 1.0 if player.global_position.x >= global_position.x else -1.0
+		attack_time = 3.3
 		if airborne:
-			_spawn_shot(Vector2(side * 0.35, 1.0).normalized() * 305.0, Vector2(0, -9))
+			_spawn_shot(Vector2(aimed_side * 0.35, 1.0).normalized() * 305.0, Vector2(0, -9))
 		else:
-			_spawn_shot(Vector2(side * 325.0, 0), Vector2(side * (size.x * .5 + 10), -23))
+			_spawn_shot(Vector2(aimed_side * 325.0, 0), Vector2(aimed_side * (size.x * .5 + 10), -23))
 		return
+
+	var bolts: int = royal_profile[4]
+	var speed: float = royal_profile[5]
+	attack_time = rhythm * (0.72 if health * 2 <= maximum else 1.0)
 	if airborne:
 		var aim := clampf((player.global_position.x - global_position.x) / 320.0, -0.80, 0.80)
-		for spread in [-0.44, 0.0, 0.44]:
-			_spawn_shot(Vector2(aim + spread, 1.0).normalized() * 435.0, Vector2(0, -13))
+		var spread := minf(1.12, .6 + chapter_index * .055)
+		for i in bolts:
+			var angle := lerpf(-spread, spread, float(i) / (bolts - 1))
+			_spawn_shot(Vector2(aim + angle, 1.0).normalized() * speed, Vector2(0, -13))
 	else:
-		for side in [-1, 1]:
-			_spawn_shot(Vector2(side * 505.0, 0), Vector2(side * (size.x * .5 + 14), -28))
+		for i in bolts:
+			var side := aimed_side if i % 2 == 0 else -aimed_side
+			var height := -28.0 - (i / 2) * 46.0
+			_spawn_shot(Vector2(side * speed, 0), Vector2(side * (size.x * .5 + 14), height))
 
 
 func _spawn_shot(speed: Vector2, offset: Vector2) -> void:
@@ -176,7 +196,7 @@ func _hit(amount: int) -> bool:
 
 
 func _draw() -> void:
-	var paint: Color = SPECS[kind][1]
+	var paint := base_paint
 	if pause > 0.0:
 		paint = paint.lerp(Color("#b3ecff"), 0.7)
 	if invulnerability > 0.0 or warning > 0.0:
@@ -208,9 +228,17 @@ func _draw() -> void:
 	_shape([Vector2(-w * .76, top), Vector2(w * .73, top), Vector2(w, top + 14),
 		Vector2(w * .84, -12), Vector2(-w * .83, -12), Vector2(-w, top + 14)], paint)
 	if royals:
-		_shape([Vector2(-w * .65, top + 5), Vector2(-w * .70, -h), Vector2(-w * .31, -h + 12),
-			Vector2(0, -h + 1), Vector2(w * .34, -h + 12), Vector2(w * .70, -h),
-			Vector2(w * .62, top + 5)], Color("#f0c77c"))
+		var crest: int = royal_profile[7]
+		var spikes := 3 + crest % 4
+		var outline: Array[Vector2] = [Vector2(-w * .68, top + 6)]
+		for i in spikes * 2 + 1:
+			var x := lerpf(-w * .68, w * .68, float(i) / (spikes * 2))
+			var y := top - (6.0 if i % 2 == 0 else 22.0 + crest % 3 * 3.0)
+			outline.append(Vector2(x, y))
+		outline.append(Vector2(w * .68, top + 6))
+		_shape(outline, Color("#f0c77c").lerp(paint.lightened(.42), crest * .06))
+		if crest >= 2:
+			_disc(Vector2(0, top - 3), 5.0 if mini_boss else 8.0, paint.lightened(.37))
 	if kind == "beetle":
 		draw_line(Vector2(0, top + 2), Vector2(0, -17), INK, 3.0, true)
 		for side in [-1, 1]:

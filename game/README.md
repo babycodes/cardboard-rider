@@ -44,33 +44,35 @@ KARDUS_TEST=1 godot --headless --path .
 
 Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleksi lima bagian, meja rakit, ketiga jurus, penyimpanan, checkpoint, dan pintu keluar.
 
-## Kampanye 25 level
+## Kampanye 100 level
 
-| Level | Area | Tantangan |
+| Level | Area | Boss di akhir bab |
 |---|---|---|
-| 1–5 | Halaman Bengkel | Rakit kostum di level 1, lalu lewati rute halaman yang lebih panjang |
-| 6–10 | Hutan Lipatan | Jalur bercelah dan platform bertingkat. Raja Kardus menjaga level 10 |
-| 11–15 | Reruntuhan Kardus | Jalur atas dengan platform lebih tinggi dan musuh udara |
-| 16–20 | Kepulauan Awan | Rute bertingkat. Ratu Layang menjaga level 20 |
-| 21–25 | Kepulauan Awan | Ratu Mini dan Kometa Kertas mulai muncul |
+| 1–10 | Halaman Bengkel | Raja Kardus, darat |
+| 11–20 | Hutan Lipatan | Ratu Layang, udara |
+| 21–30 | Reruntuhan Kardus | Golem Lipatan, darat |
+| 31–40 | Kepulauan Awan | Paus Awan, udara |
+| 41–50 | Tebing Selotip | Jawara Selotip, darat |
+| 51–60 | Taman Lampion | Ngengat Lampion, udara |
+| 61–70 | Tambang Karton | Tikus Tanah Karton, darat |
+| 71–80 | Menara Angin | Naga Layang, udara |
+| 81–90 | Benteng Lipatan | Ksatria Benteng, darat |
+| 91–100 | Puncak Imajinasi | Burung Hantu Imajinasi, udara |
 
-Level 2–25 memakai tata letak deterministik berdasarkan nomor level. Tekan **E** sesudah melewati pintu untuk lanjut. Level, kostum, dan checkpoint tersimpan. Boss tanah mengirim gelombang mendatar. Boss udara menebar proyektil dari atas, dan platform arenanya memberi tempat untuk menembak balik. Pintu arena terbuka setelah boss dikalahkan.
+Level 2–100 memakai tata letak deterministik. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Boss mengunci pintu sampai kalah, dan setiap boss level 10–90 kembali sebagai musuh mini pada level berikutnya.
 
-Musuh biasa perlu **2–3 proyektil yang mengenai target**. Titik di atas kepala menunjukkan sisa nyawa. Penjaga Perisai dan Kumbang Lipat perlu 3 tembakan. Box Bot, Pot Bot, Kelinci Pegas, Pari Layang, dan Kometa Kertas perlu 2.
+Musuh biasa tumbang setelah **2–3 proyektil yang mengenai target**. Titik di atas kepala menunjukkan sisa nyawa. Penjaga Perisai, Kumbang Lipat, dan versi mini perlu tiga tembakan. Box Bot, Pot Bot, Kelinci Pegas, Pari Layang, dan Kometa Kertas perlu dua.
 
-- **Level 11** memperkenalkan Raja Mini dan Penjaga Perisai. Raja Mini melepaskan proyektil pendek ke arah Rider.
-- **Level 21** memperkenalkan Ratu Mini dan Kometa Kertas. Ratu Mini terbang dan menembakkan satu proyektil ke bawah.
-- Kedua versi mini punya 3 HP dan ikut patroli sebagai musuh biasa. Save yang sudah menamatkan kampanye lama di level 20 dilanjutkan dari awal level 21.
+Save lama tetap menyimpan level dan kostum. Checkpoint level 2 ke atas akan dimulai dari awal level sekali karena posisi medan berubah. Save yang sudah menamatkan kampanye lama dilanjutkan dari level 21 atau 26 sesuai versi yang diselesaikan.
 
-Untuk mencoba arena tanpa mengubah save yang sedang dimainkan, buka dari folder `game/`:
+Untuk melihat tebing awal atau arena terakhir dari `game/` tanpa mengubah save utama:
 
 ```bash
-KARDUS_PREVIEW_LEVEL=10 godot --path .
-KARDUS_PREVIEW_LEVEL=20 godot --path .
-KARDUS_PREVIEW_LEVEL=21 godot --path .
+KARDUS_PREVIEW_LEVEL=4 godot --path .
+KARDUS_PREVIEW_LEVEL=100 godot --path .
 ```
 
-Uji kampanye membuka seluruh level, melanjutkan lewat pintu, memeriksa kontak kaki, dua arena, dan save akhir:
+Uji kampanye memuat 100 level, memakai input untuk menyeberang dan memanjat, menguji 10 arena, serta memeriksa versi mini, penyimpanan, dan perpindahan level.
 
 ```bash
 godot --headless --path . --script res://tests/campaign_smoke.gd

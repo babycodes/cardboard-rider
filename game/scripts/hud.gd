@@ -219,7 +219,7 @@ func clear_confirm() -> void:
 
 func show_complete() -> void:
 	complete_title.text = "KAMPANYE SELESAI!" if Game.campaign_finished else "LEVEL %02d SELESAI!" % Game.level_number
-	complete_subtitle.text = "Kamu menaklukkan Raja Kardus dan Ratu Layang.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
+	complete_subtitle.text = "Kamu menyelesaikan 100 level dan menaklukkan 10 boss.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0

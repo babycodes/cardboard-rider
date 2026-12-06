@@ -24,6 +24,8 @@ func _run() -> void:
 	var distinct_kinds := {}
 	var unique_layouts := {}
 	var prior_kinds := {}
+	var boss_ids := {}
+	var mini_ids := {}
 
 	for level in range(1, Layout.LEVEL_COUNT + 1):
 		var map := current_scene
@@ -48,19 +50,37 @@ func _run() -> void:
 
 			var former_boss := Layout.boss_kind(level - 1)
 			if not former_boss.is_empty():
-				var mini: String = Layout.BOSS_MINIS[former_boss]
-				var debut: String = Layout.DECADE_DEBUTS[floori((level - 1) / 10.0)]
-				_check("level %d introduces a new type and the previous boss as mini" % level,
-					roster.has(mini) and roster.has(debut) and not prior_kinds.has(debut) and not prior_kinds.has(mini))
+				var mini := Layout.mini_kind(former_boss)
+				_check("level %d introduces the previous boss as a new mini" % level,
+					roster.has(mini) and not prior_kinds.has(mini))
+				mini_ids[mini] = true
 				if roster.has(mini):
 					await _mini_combat(player, roster[mini], level)
+				if level == 11 or level == 21:
+					var debut := "shield" if level == 11 else "dart"
+					_check("new regular enemy in level %d" % level, roster.has(debut) and not prior_kinds.has(debut))
 			for kind in roster:
 				prior_kinds[kind] = true
 			for i in range(1, layout.ground.size()):
 				var previous: Rect2 = layout.ground[i - 1]
 				var current: Rect2 = layout.ground[i]
-				_check("jump route %d.%d" % [level, i], current.position.x - previous.end.x <= 105.0 and absf(previous.position.y - current.position.y) <= 64.0)
+				var gap := current.position.x - previous.end.x
+				var rise := previous.position.y - current.position.y
+				if rise > 78.0:
+					var found := false
+					for ladder: Vector3 in layout.ladders:
+						if ladder.x > previous.end.x and ladder.x < current.position.x and ladder.y < current.position.y and ladder.z == previous.position.y:
+							found = true
+					_check("ladder route %d.%d" % [level, i], found)
+				else:
+					_check("jump route %d.%d" % [level, i], gap <= 105.0 and rise >= -90.0)
+			if level == 4:
+				await _climb_terrace(player, layout.ground[1], layout.ground[2], layout.ladders[0])
+			if level % 10 != 0:
+				_check("elevated exit in level %d" % level, layout.exit.y < Layout.SPAWN.y)
+
 		if level % 10 == 0:
+			boss_ids[Layout.boss_kind(level)] = true
 			await _challenge(map, player, level)
 		else:
 			_check("no boss in level %d" % level, not is_instance_valid(map.boss))
@@ -81,7 +101,7 @@ func _run() -> void:
 			await _frames(4)
 
 	_check("layout variation", unique_layouts.size() == Layout.LEVEL_COUNT - 1)
-	_check("enemy roster", distinct_kinds.size() == 10)
+	_check("enemy roster", distinct_kinds.size() == 25 and boss_ids.size() == 10 and mini_ids.size() == 9)
 	_check("campaign complete", game.campaign_finished and not game.advance_level())
 	game.campaign_finished = false
 	game.level_number = 1
@@ -94,6 +114,14 @@ func _run() -> void:
 	game.load_game()
 	_check("old completed level-20 save resumes at 21",
 		game.level_number == 21 and game.suit_ready and not game.campaign_finished and game.checkpoint_pos == Layout.SPAWN)
+	game.level_number = 25
+	game.campaign_finished = true
+	game.checkpoint_pos = Vector2(2320, 640)
+	game.save_game()
+	game.load_game()
+	_check("old completed level-25 save resumes at 26",
+		game.level_number == 26 and game.suit_ready and not game.campaign_finished and game.checkpoint_pos == Layout.SPAWN)
+
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(game.save_path))
 	await create_timer(.45).timeout
 	print("CAMPAIGN TEST SUMMARY failures=%d" % failures)
@@ -102,7 +130,7 @@ func _run() -> void:
 
 func _mini_combat(player: CharacterBody2D, enemy: CharacterBody2D, level: int) -> void:
 	var label := "mini in level %d" % level
-	_check(label + " fights as a normal enemy", enemy.mini_boss and not enemy.boss and enemy.maximum == 3 and enemy.airborne == (level == 21))
+	_check(label + " fights as a normal enemy", enemy.mini_boss and not enemy.boss and enemy.maximum == 3 and enemy.airborne == ((level - 1) % 20 == 0))
 	game.element = game.Suit.FIRE
 	enemy.pause = 5.0
 	for expected_health in [2, 1, 0]:
@@ -132,12 +160,32 @@ func _cross_gap(player: CharacterBody2D, takeoff: Rect2, landing: Rect2) -> void
 		player.global_position.x > landing.position.x and player.is_on_floor() and absf(player.global_position.y - landing.position.y) < 2.0)
 
 
+func _climb_terrace(player: CharacterBody2D, low: Rect2, high: Rect2, ladder: Vector3) -> void:
+	player.global_position = Vector2(low.end.x - 25.0, low.position.y - 1.0)
+	player.velocity = Vector2.ZERO
+	await _frames(6)
+	Input.action_press("move_up")
+	var frame_count := ceili((low.position.y - high.position.y + 10.0) / 130.0 * 60.0)
+	await _frames(frame_count)
+	Input.action_release("move_up")
+	_check("real input climbs the terrace ladder",
+		absf(player.global_position.x - ladder.x) < 4.0 and player.global_position.y < high.position.y)
+	Input.action_press("move_right")
+	Input.action_press("jump")
+	await _frames(58)
+	Input.action_release("jump")
+	Input.action_release("move_right")
+	await _frames(5)
+	_check("player climbs then lands on the elevated terrace",
+		player.is_on_floor() and player.global_position.x > high.position.x and absf(player.global_position.y - high.position.y) < 2.0)
+
+
 func _challenge(map: Node, player: CharacterBody2D, level: int) -> void:
 	player.global_position = map.get_node("Exit").global_position
 	await _frames(5)
 	_check("boss %d locks exit" % level, not game.level_finished)
 	var boss: CharacterBody2D = map.boss
-	_check("boss %d arena and identity" % level, boss.kind == Layout.boss_kind(level) and boss.airborne == (level == 20))
+	_check("boss %d arena and identity" % level, boss.kind == Layout.boss_kind(level) and boss.airborne == (level % 20 == 0))
 	player.global_position = boss.global_position - Vector2(230, 0)
 	boss.attack_time = 0.02
 	await _frames(64)

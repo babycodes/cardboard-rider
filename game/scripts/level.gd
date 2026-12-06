@@ -36,6 +36,7 @@ const LADDER_TOP := 400.0
 const LADDER_BOTTOM := 640.0
 
 var world_right := WORLD_RIGHT
+var world_top := 0
 var field := 0
 var field_tint := Color.WHITE
 var soil := DIRT_COLOR
@@ -45,16 +46,16 @@ var boss: CharacterBody2D
 func _ready() -> void:
 	Game.transitioning = false
 	Game.level_finished = Game.campaign_finished
-	field = Campaign.biome(Game.level_number)
+	field = Campaign.chapter(Game.level_number)
 	if Game.level_number == 1:
 		_build_ground(GROUND_SEGMENTS)
 		_build_platforms(SOLID_PLATFORMS, ONE_WAY_PLATFORMS)
 		_build_crates()
-		_build_ladder()
+		_build_ladder(LADDER_X, LADDER_TOP, LADDER_BOTTOM)
 	else:
 		_build_campaign()
 	_build_bounds()
-	$HUD.set_level_title(Game.level_number, Campaign.AREAS[field])
+	$HUD.set_level_title(Game.level_number, Campaign.AREAS[field][0])
 	if Game.campaign_finished:
 		$HUD.show_complete()
 	var player := $Player
@@ -81,13 +82,13 @@ func _build_campaign() -> void:
 
 	var route := Campaign.build(Game.level_number)
 	world_right = route.width
-	field_tint = Color(Campaign.FOREGROUND[field])
-	soil = Color(Campaign.SOIL[field])
+	field_tint = Color(Campaign.AREAS[field][3])
+	soil = Color(Campaign.AREAS[field][4])
 	var backdrop := CanvasLayer.new()
 	backdrop.layer = -15
 	var sky := ColorRect.new()
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.color = Color(Campaign.SKY[field])
+	sky.color = Color(Campaign.AREAS[field][1])
 	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(sky)
 	add_child(backdrop)
@@ -97,8 +98,13 @@ func _build_campaign() -> void:
 	scenery.z_index = -2
 	add_child(scenery)
 
+	for segment: Rect2 in route.ground:
+		world_top = mini(world_top, floori(segment.position.y - 455.0))
+	scenery.camera_top = world_top
 	_build_ground(route.ground)
 	_build_platforms([], route.platforms)
+	for ladder: Vector3 in route.ladders:
+		_build_ladder(ladder.x, ladder.y, ladder.z)
 	$Checkpoint.position = route.checkpoint
 	$Exit.position = route.exit
 	for entry in route.enemies:
@@ -287,7 +293,7 @@ func _setup_camera(player: Node) -> void:
 	var camera: Camera2D = player.get_node("Camera2D")
 	camera.limit_left = 0
 	camera.limit_right = int(world_right)
-	camera.limit_top = 0
+	camera.limit_top = world_top
 	camera.limit_bottom = 900
 	if OS.get_environment("KARDUS_SHOT") == "1":
 		camera.position_smoothing_enabled = false
@@ -376,28 +382,30 @@ func _build_crates() -> void:
 		$Terrain.add_child(sprite)
 
 
-func _build_ladder() -> void:
-	var y := LADDER_TOP
-	while y < LADDER_BOTTOM:
+func _build_ladder(x: float, top: float, bottom: float) -> void:
+	var y := top
+	while y < bottom:
 		var sprite := Sprite2D.new()
 		sprite.texture = LADDER_TEX
-		sprite.position = Vector2(LADDER_X, y + 32.0)
+		sprite.region_enabled = true
+		var tile_height := minf(64.0, bottom - y)
+		sprite.region_rect = Rect2(0, 0, 64, tile_height)
+		sprite.position = Vector2(x, y + tile_height * .5)
 		$Terrain.add_child(sprite)
 		y += 64.0
 
 	var area := Area2D.new()
-	area.position = Vector2(LADDER_X, (LADDER_TOP + LADDER_BOTTOM) * 0.5 - 10.0)
+	area.position = Vector2(x, (top + bottom) * 0.5 - 10.0)
 	area.collision_layer = 0
 	area.collision_mask = 1
 	var shape := CollisionShape2D.new()
 	var box := RectangleShape2D.new()
-	box.size = Vector2(160, LADDER_BOTTOM - LADDER_TOP + 60.0)
+	box.size = Vector2(156, bottom - top + 60.0)
 	shape.shape = box
 	area.add_child(shape)
 	area.body_entered.connect(_on_ladder_body_entered.bind(area))
 	area.body_exited.connect(_on_ladder_body_exited.bind(area))
 	$Terrain.add_child(area)
-
 
 func _on_ladder_body_entered(body: Node2D, area: Area2D) -> void:
 	if body.has_method("add_ladder"):
@@ -410,5 +418,5 @@ func _on_ladder_body_exited(body: Node2D, area: Area2D) -> void:
 
 
 func _build_bounds() -> void:
-	_add_static(Rect2(-60, -200, 60, 1200))
-	_add_static(Rect2(world_right, -200, 60, 1200))
+	_add_static(Rect2(-60, world_top - 150, 60, 1150 - world_top))
+	_add_static(Rect2(world_right, world_top - 150, 60, 1150 - world_top))

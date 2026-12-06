@@ -12,6 +12,7 @@ signal confirm_requested(text: String)
 signal confirm_cleared
 
 const SAVE_PATH := "user://save_kardus.json"
+const LAYOUT_VERSION := 2
 const CONFIRM_WINDOW_MS := 2500
 var shards := 0
 var collected_shards: Array[String] = []
@@ -217,6 +218,7 @@ func save_game() -> void:
 		"element": element,
 		"level": level_number,
 		"campaign_finished": campaign_finished,
+		"layout_version": LAYOUT_VERSION,
 		"checkpoint": [checkpoint_pos.x, checkpoint_pos.y],
 	}
 	var file := FileAccess.open(save_path, FileAccess.WRITE)
@@ -246,9 +248,12 @@ func load_game() -> void:
 	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT) if suit_ready else 1
 	var completed: bool = data.get("campaign_finished", false) == true
 	campaign_finished = level_number == Campaign.LEVEL_COUNT and completed
-	# The older campaign ended at 20. Clear its flag without replaying Ratu Layang.
-	if level_number == 20 and completed:
-		level_number = 21
+	# Older campaigns stopped at either level 20 or 25.
+	if level_number in [20, 25] and completed:
+		level_number += 1
+		checkpoint_pos = spawn_pos
+		return
+	if level_number > 1 and int(data.get("layout_version", 1)) < LAYOUT_VERSION:
 		checkpoint_pos = spawn_pos
 		return
 	var cp: Variant = data.get("checkpoint", [spawn_pos.x, spawn_pos.y])
