@@ -4,7 +4,7 @@ const Suit := preload("res://scripts/cardboard_suit.gd")
 
 signal shards_changed(total: int)
 signal suit_changed
-signal hearts_changed(hearts: int)
+signal vitals_changed(half_hearts: int, armor: int)
 signal message_requested(text: String)
 signal checkpoint_activated(position: Vector2)
 signal respawn_requested
@@ -12,14 +12,16 @@ signal confirm_requested(text: String)
 signal confirm_cleared
 
 const SAVE_PATH := "user://save_kardus.json"
-const LAYOUT_VERSION := 2
+const LAYOUT_VERSION := 3
+const MAX_HEARTS := 3
+const MAX_ARMOR := 5
 const CONFIRM_WINDOW_MS := 2500
 var shards := 0
 var collected_shards: Array[String] = []
 var suit_ready := false
 var element := Suit.FIRE
-var hearts := 3
-var max_hearts := 3
+var half_hearts := MAX_HEARTS * 2
+var armor := 0
 var checkpoint_pos := Vector2(220, 640)
 var level_finished := false
 var level_number := 1
@@ -44,6 +46,7 @@ func _ready() -> void:
 			collected_shards.assign(Suit.PART_IDS.keys())
 			shards = collected_shards.size()
 			suit_ready = true
+			armor = MAX_ARMOR
 		return
 	load_game()
 
@@ -54,6 +57,7 @@ func _register_inputs() -> void:
 	_add_action("move_up", [KEY_W, KEY_UP])
 	_add_action("move_down", [KEY_S, KEY_DOWN])
 	_add_action("jump", [KEY_SPACE, KEY_Z])
+	_add_action("jump_up", [KEY_UP])
 	_add_action("interact", [KEY_E, KEY_ENTER])
 	_add_action("element_power", [KEY_J])
 	_add_action("cycle_element", [KEY_U])
@@ -145,7 +149,9 @@ func assemble_suit() -> bool:
 	if suit_ready or part_mask() != Suit.FULL:
 		return false
 	suit_ready = true
+	armor = MAX_ARMOR
 	suit_changed.emit()
+	vitals_changed.emit(half_hearts, armor)
 	message_requested.emit("Kostum lengkap! J untuk jurus, U untuk ganti elemen")
 	save_game()
 	return true
@@ -163,21 +169,26 @@ func cycle_element() -> void:
 # ---------------------------------------------------------------------------
 # Health / checkpoint
 # ---------------------------------------------------------------------------
-func damage_player(amount := 1) -> int:
-	hearts = maxi(0, hearts - amount)
-	hearts_changed.emit(hearts)
-	return hearts
+func damage_player() -> int:
+	if armor > 0:
+		armor -= 1
+	else:
+		half_hearts = maxi(0, half_hearts - 1)
+	vitals_changed.emit(half_hearts, armor)
+	return half_hearts
 
 
-func reset_hearts() -> void:
-	hearts = max_hearts
-	hearts_changed.emit(hearts)
+func reset_health() -> void:
+	half_hearts = MAX_HEARTS * 2
+	armor = MAX_ARMOR if suit_ready else 0
+	vitals_changed.emit(half_hearts, armor)
 
 
 func activate_checkpoint(pos: Vector2) -> void:
 	if checkpoint_pos.distance_to(pos) < 4.0:
 		return
 	checkpoint_pos = pos
+	reset_health()
 	checkpoint_activated.emit(pos)
 	message_requested.emit("Checkpoint aktif")
 	save_game()
@@ -199,7 +210,7 @@ func advance_level() -> bool:
 	level_number += 1
 	pending_confirm = ""
 	checkpoint_pos = spawn_pos
-	reset_hearts()
+	reset_health()
 	save_game()
 	get_tree().call_deferred("reload_current_scene")
 	return true
@@ -244,7 +255,8 @@ func load_game() -> void:
 			collected_shards.append(str(id))
 	suit_ready = data.get("suit_ready", false) == true and part_mask() == Suit.FULL
 	element = clampi(int(data.get("element", Suit.FIRE)), 0, Suit.ELEMENT_NAMES.size() - 1)
-	hearts = max_hearts
+	half_hearts = MAX_HEARTS * 2
+	armor = MAX_ARMOR if suit_ready else 0
 	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT) if suit_ready else 1
 	var completed: bool = data.get("campaign_finished", false) == true
 	campaign_finished = level_number == Campaign.LEVEL_COUNT and completed
@@ -253,7 +265,8 @@ func load_game() -> void:
 		level_number += 1
 		checkpoint_pos = spawn_pos
 		return
-	if level_number > 1 and int(data.get("layout_version", 1)) < LAYOUT_VERSION:
+	var saved_layout := int(data.get("layout_version", 1))
+	if (level_number > 1 and saved_layout < 2) or (Campaign.is_outpost(level_number) and saved_layout < LAYOUT_VERSION):
 		checkpoint_pos = spawn_pos
 		return
 	var cp: Variant = data.get("checkpoint", [spawn_pos.x, spawn_pos.y])
@@ -268,12 +281,13 @@ func restart_run() -> void:
 	element = Suit.FIRE
 	level_number = 1
 	campaign_finished = false
-	hearts = max_hearts
+	half_hearts = MAX_HEARTS * 2
+	armor = MAX_ARMOR if suit_ready else 0
 	checkpoint_pos = spawn_pos
 	level_finished = false
 	shards_changed.emit(shards)
 	suit_changed.emit()
-	hearts_changed.emit(hearts)
+	vitals_changed.emit(half_hearts, armor)
 	message_requested.emit("Mulai ulang")
 	save_game()
 	get_tree().reload_current_scene()

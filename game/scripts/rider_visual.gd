@@ -51,6 +51,8 @@ func pose(delta: float, action: String, speed: Vector2, direction: int, grounded
 	var landing := (1.0 - clampf(phase / 0.16, 0.0, 1.0)) if action == "land" else 0.0
 	var rising := clampf(-air_speed / 620.0, 0.0, 1.0) if action == "jump" else 0.0
 	stretch = Vector2(1.0 + 0.17 * landing - 0.07 * rising, 1.0 - 0.20 * landing + 0.10 * rising)
+	if action == "crouch":
+		stretch = Vector2(1.10, .64)
 	lean = lerpf(lean, 0.16 * stride if running else (-0.13 if action == "hurt" else 0.0), 1.0 - exp(-delta * 20.0))
 	spark = 1.0 - clampf(phase / 0.55, 0.0, 1.0) if action == "unlock" else 0.0
 	_update_body()
@@ -64,6 +66,8 @@ func _update_body() -> void:
 	root_transform = Transform2D(0.0, Vector2(facing * stretch.x, stretch.y), 0.0, Vector2.ZERO)
 	body_transform = root_transform * Transform2D(lean, Vector2(0, bob))
 	leg_angles = Vector2(0.45, -0.70 if air_speed < 0 else -0.22) if motion == "jump" else Vector2(1, -1) * sin(cycle) * .78 * stride
+	if motion == "crouch":
+		leg_angles = Vector2(.43, -.72)
 	if planted:
 		body_transform.origin.y += TOE_GROUND - _lowest_sole()
 	visual_sole_y = _lowest_sole()
@@ -86,6 +90,8 @@ func _draw() -> void:
 		arm_angles = Vector2(-0.9, 1.0)
 	elif cast:
 		arm_angles = Vector2(0.32, -1.56)
+	elif motion == "crouch":
+		arm_angles = Vector2(.55, -.67)
 	elif hurt:
 		arm_angles = Vector2(-1.0, 0.8)
 	elif motion == "unlock":

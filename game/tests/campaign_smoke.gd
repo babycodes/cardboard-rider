@@ -15,6 +15,7 @@ func _run() -> void:
 	game.save_path = "user://campaign_smoke_%d.json" % OS.get_process_id()
 	game.collected_shards.assign(game.Suit.PART_IDS.keys())
 	game.suit_ready = true
+	game.reset_health()
 	game.campaign_finished = false
 	game.level_number = 1
 	game.checkpoint_pos = Layout.SPAWN
@@ -32,6 +33,8 @@ func _run() -> void:
 		var player := map.get_node("Player") as CharacterBody2D
 		_check("loaded level %d" % level, game.level_number == level and player.global_position.distance_to(Layout.SPAWN) < 4.0)
 		if level == 1:
+			_verify_hud_and_health(map.get_node("HUD"), player)
+			await _crouch_and_jump(map, player)
 			await _feet()
 		if level > 1:
 			var layout := Layout.build(level)
@@ -79,7 +82,7 @@ func _run() -> void:
 			if level % 10 != 0:
 				_check("elevated exit in level %d" % level, layout.exit.y < Layout.SPAWN.y)
 
-		if level % 10 == 0:
+		if level % 5 == 0:
 			boss_ids[Layout.boss_kind(level)] = true
 			await _challenge(map, player, level)
 		else:
@@ -101,7 +104,7 @@ func _run() -> void:
 			await _frames(4)
 
 	_check("layout variation", unique_layouts.size() == Layout.LEVEL_COUNT - 1)
-	_check("enemy roster", distinct_kinds.size() == 25 and boss_ids.size() == 10 and mini_ids.size() == 9)
+	_check("enemy roster", distinct_kinds.size() == 45 and boss_ids.size() == 20 and mini_ids.size() == 19)
 	_check("campaign complete", game.campaign_finished and not game.advance_level())
 	game.campaign_finished = false
 	game.level_number = 1
@@ -128,9 +131,54 @@ func _run() -> void:
 	quit(1 if failures > 0 else 0)
 
 
+func _verify_hud_and_health(hud: Node, player: CharacterBody2D) -> void:
+	_check("HUD displays five icons for equipped parts",
+		hud.collection_icons.parts_mask == game.Suit.FULL and hud.vitals_icons.show_armor)
+	for i in game.MAX_ARMOR:
+		player.invulnerable = 0.0
+		player.take_damage(player.global_position + Vector2(100, 0))
+		_check("armor hit %d consumes one plate" % (i + 1),
+			game.armor == game.MAX_ARMOR - i - 1 and game.half_hearts == 6 and hud.vitals_icons.armor == game.armor)
+	player.invulnerable = 0.0
+	player.take_damage(player.global_position + Vector2(100, 0))
+	_check("unarmored hit costs half a heart and updates HUD",
+		game.half_hearts == 5 and hud.vitals_icons.half_hearts == 5)
+	game.cycle_element()
+	_check("switching element does not refill armor", game.armor == 0)
+	game.element = game.Suit.FIRE
+	game.reset_health()
+	player.hurt_timer = 0.0
+	player.velocity = Vector2.ZERO
+	player.invulnerable = 0.0
+
+
+func _crouch_and_jump(map: Node, player: CharacterBody2D) -> void:
+	_check("Up and Space input bindings coexist",
+		InputMap.action_get_events("jump_up")[0].physical_keycode == KEY_UP and
+		InputMap.action_get_events("jump")[0].physical_keycode == KEY_SPACE)
+	Input.action_press("move_down")
+	await _frames(3)
+	var collider: CollisionShape2D = player.get_node("Collision")
+	_check("Down lowers the collider while preserving its foot position",
+		player.crouched and collider.shape.size.y < 70 and absf(collider.position.y + collider.shape.size.y / 2.0) < .1)
+	var ceiling: StaticBody2D = map._add_static(Rect2(player.global_position - Vector2(25, 105), Vector2(50, 32)))
+	await _frames(2)
+	Input.action_release("move_down")
+	await _frames(3)
+	_check("release under a low ceiling keeps Rider crouched", player.crouched)
+	ceiling.queue_free()
+	await _frames(4)
+	_check("Rider stands when there is clearance", not player.crouched and collider.shape.size.y == 103)
+	Input.action_press("jump_up")
+	await _frames(6)
+	Input.action_release("jump_up")
+	_check("Up sends Rider into a real jump", player.velocity.y < -100.0 and not player.is_on_floor())
+	await _frames(42)
+
+
 func _mini_combat(player: CharacterBody2D, enemy: CharacterBody2D, level: int) -> void:
 	var label := "mini in level %d" % level
-	_check(label + " fights as a normal enemy", enemy.mini_boss and not enemy.boss and enemy.maximum == 3 and enemy.airborne == ((level - 1) % 20 == 0))
+	_check(label + " fights as a normal enemy", enemy.mini_boss and not enemy.boss and enemy.maximum == 3 and enemy.airborne == Layout.is_airborne(Layout.boss_kind(level - 1)))
 	game.element = game.Suit.FIRE
 	enemy.pause = 5.0
 	for expected_health in [2, 1, 0]:
@@ -165,9 +213,11 @@ func _climb_terrace(player: CharacterBody2D, low: Rect2, high: Rect2, ladder: Ve
 	player.velocity = Vector2.ZERO
 	await _frames(6)
 	Input.action_press("move_up")
+	Input.action_press("jump_up")
 	var frame_count := ceili((low.position.y - high.position.y + 10.0) / 130.0 * 60.0)
 	await _frames(frame_count)
 	Input.action_release("move_up")
+	Input.action_release("jump_up")
 	_check("real input climbs the terrace ladder",
 		absf(player.global_position.x - ladder.x) < 4.0 and player.global_position.y < high.position.y)
 	Input.action_press("move_right")
@@ -185,10 +235,10 @@ func _challenge(map: Node, player: CharacterBody2D, level: int) -> void:
 	await _frames(5)
 	_check("boss %d locks exit" % level, not game.level_finished)
 	var boss: CharacterBody2D = map.boss
-	_check("boss %d arena and identity" % level, boss.kind == Layout.boss_kind(level) and boss.airborne == (level % 20 == 0))
+	_check("boss %d arena and identity" % level, boss.kind == Layout.boss_kind(level) and boss.airborne == Layout.is_airborne(boss.kind))
 	player.global_position = boss.global_position - Vector2(230, 0)
 	boss.attack_time = 0.02
-	await _frames(64)
+	await _frames(59)
 	var shots := get_nodes_in_group("boss_hazard")
 	_check("boss %d launches telegraphed hazards" % level, not shots.is_empty())
 	if not shots.is_empty():

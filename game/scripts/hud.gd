@@ -1,12 +1,11 @@
 extends CanvasLayer
 const Suit := preload("res://scripts/cardboard_suit.gd")
 
-const HEART_TEXTURE: Texture2D = preload("res://assets/level/ui/heart.png")
+const RiderIcons := preload("res://scripts/rider_hud_icons.gd")
 
-var shards_label: Label
 var stage_label: Label
-var hearts_row: HBoxContainer
-var heart_icons: Array[TextureRect] = []
+var collection_icons: Control
+var vitals_icons: Control
 var hint_label: Label
 var message_label: Label
 var prompt_label: Label
@@ -24,7 +23,7 @@ func _ready() -> void:
 	add_to_group("hud")
 	_build()
 	Game.suit_changed.connect(_on_suit_changed)
-	Game.hearts_changed.connect(_on_hearts_changed)
+	Game.vitals_changed.connect(_on_vitals_changed)
 	Game.message_requested.connect(flash_message)
 	Game.confirm_requested.connect(show_confirm)
 	Game.confirm_cleared.connect(clear_confirm)
@@ -58,22 +57,16 @@ func _build() -> void:
 
 	level_label = _label("", 21)
 	column.add_child(level_label)
-	shards_label = _label("Bagian kostum: 0/5", 22)
-	stage_label = _label("Anak biasa", 22)
-	column.add_child(shards_label)
+	collection_icons = RiderIcons.new()
+	collection_icons.is_inventory = true
+	collection_icons.tooltip_text = "Pelindung tangan kiri dan kanan, kaki kiri dan kanan, serta helm."
+	collection_icons.custom_minimum_size = Vector2(145, 26)
+	column.add_child(collection_icons)
+	stage_label = _label("Anak biasa", 19)
 	column.add_child(stage_label)
-
-	hearts_row = HBoxContainer.new()
-	hearts_row.add_theme_constant_override("separation", 4)
-	column.add_child(hearts_row)
-	for i in Game.max_hearts:
-		var icon := TextureRect.new()
-		icon.texture = HEART_TEXTURE
-		icon.custom_minimum_size = Vector2(34, 30)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hearts_row.add_child(icon)
-		heart_icons.append(icon)
+	vitals_icons = RiderIcons.new()
+	vitals_icons.custom_minimum_size = Vector2(110, 28)
+	column.add_child(vitals_icons)
 
 	var boss_panel := VBoxContainer.new()
 	boss_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
@@ -91,7 +84,7 @@ func _build() -> void:
 	boss_label.hide()
 	boss_bar.hide()
 
-	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · J jurus · U ganti elemen · R respawn · F2 ulang", 17)
+	hint_label = _label("A/D atau ←/→ jalan · Space/↑ lompat · ↓ menunduk · W/S panjat · E rakit · J jurus · U elemen · R respawn · F2 ulang", 17)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -42
 	hint_label.offset_bottom = -12
@@ -170,26 +163,22 @@ func _label(text: String, size: int) -> Label:
 
 func refresh() -> void:
 	_on_suit_changed()
-	_on_hearts_changed(Game.hearts)
+	_on_vitals_changed(Game.half_hearts, Game.armor)
 
 
 func _on_suit_changed() -> void:
-	shards_label.text = "Bagian kostum: %d/5" % Game.part_count()
-	if Game.suit_ready:
-		stage_label.text = "Jurus %s  [J]" % Suit.ELEMENT_NAMES[Game.element]
-		stage_label.modulate = Suit.COLORS[Game.element]
-		return
-	var slots: Array[String] = []
-	var mask := Game.part_mask()
-	for slot in Suit.PART_NAMES.size():
-		slots.append("%s%s" % ["✓ " if mask & (1 << slot) else "· ", Suit.PART_NAMES[slot]])
-	stage_label.text = "%s\n%s" % ["   ".join(slots.slice(0, 2)), "   ".join(slots.slice(2))]
-	stage_label.modulate = Color.WHITE
+	collection_icons.parts_mask = Game.part_mask()
+	collection_icons.queue_redraw()
+	stage_label.text = "Jurus %s  [J]" % Suit.ELEMENT_NAMES[Game.element] if Game.suit_ready else "Anak biasa"
+	stage_label.modulate = Suit.COLORS[Game.element] if Game.suit_ready else Color.WHITE
 
 
-func _on_hearts_changed(hearts: int) -> void:
-	for i in heart_icons.size():
-		heart_icons[i].modulate = Color(1, 1, 1, 1) if i < hearts else Color(0.2, 0.2, 0.2, 0.75)
+func _on_vitals_changed(half_hearts: int, armor: int) -> void:
+	vitals_icons.half_hearts = half_hearts
+	vitals_icons.armor = armor
+	vitals_icons.show_armor = Game.suit_ready
+	vitals_icons.custom_minimum_size.y = 50.0 if Game.suit_ready else 28.0
+	vitals_icons.queue_redraw()
 
 
 func show_prompt(text: String) -> void:
@@ -219,7 +208,7 @@ func clear_confirm() -> void:
 
 func show_complete() -> void:
 	complete_title.text = "KAMPANYE SELESAI!" if Game.campaign_finished else "LEVEL %02d SELESAI!" % Game.level_number
-	complete_subtitle.text = "Kamu menyelesaikan 100 level dan menaklukkan 10 boss.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
+	complete_subtitle.text = "Kamu menyelesaikan 100 level dan menaklukkan 20 boss.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0

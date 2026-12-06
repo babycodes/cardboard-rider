@@ -28,6 +28,18 @@ const BOSSES := [
 	["fold_knight", "Ksatria Benteng", "Ksatria Mini", "b97c88", 4, 530.0, 2.20, 8],
 	["imagination_owl", "Burung Hantu Imajinasi", "Hantu Mini", "ba91e3", 6, 395.0, 2.35, 9],
 ]
+const OUTPOSTS := [
+	["spring_foreman", "Mandor Pegas", "Mandor Mini", "dbad67", 2, 370.0, 2.65, 10],
+	["bark_beetle", "Kumbang Penjaga", "Kumbang Mini", "86ad6d", 2, 390.0, 2.60, 11],
+	["ruin_bat", "Kelelawar Reruntuhan", "Kelelawar Mini", "bd8d83", 3, 335.0, 2.55, 12],
+	["cloud_crab", "Kepiting Awan", "Kepiting Mini", "a6bce3", 3, 390.0, 2.55, 13],
+	["cliff_hawk", "Elang Tebing", "Elang Mini", "cb9271", 3, 370.0, 2.48, 14],
+	["lantern_turtle", "Kura-Kura Lampion", "Kura-Kura Mini", "cbae67", 3, 421.0, 2.48, 15],
+	["mine_owl", "Burung Hantu Tambang", "Burung Hantu Mini", "bb9eb5", 4, 356.0, 2.45, 16],
+	["tower_bull", "Banteng Menara", "Banteng Mini", "91b0b1", 3, 460.0, 2.40, 17],
+	["paper_wasp", "Tawon Benteng", "Tawon Mini", "d9a96f", 4, 379.0, 2.35, 18],
+	["crest_lion", "Singa Puncak", "Singa Mini", "d1a0df", 4, 454.0, 2.32, 19],
+]
 const GROUND_ROSTER := ["sprout", "beetle", "hopper"]
 const FLIGHT_OFFSETS := {"kite": 104.0, "dart": 92.0}
 
@@ -37,7 +49,13 @@ static func chapter(level: int) -> int:
 
 
 static func boss_kind(level: int) -> String:
-	return BOSSES[chapter(level)][0] if level > 0 and level <= LEVEL_COUNT and level % 10 == 0 else ""
+	if level <= 0 or level > LEVEL_COUNT or level % 5 != 0:
+		return ""
+	return BOSSES[chapter(level)][0] if level % 10 == 0 else OUTPOSTS[chapter(level)][0]
+
+
+static func is_outpost(level: int) -> bool:
+	return level % 10 == 5 and not boss_kind(level).is_empty()
 
 
 static func mini_kind(boss: String) -> String:
@@ -55,14 +73,23 @@ static func boss_index(kind: String) -> int:
 	return -1
 
 
+static func outpost_index(kind: String) -> int:
+	for i in OUTPOSTS.size():
+		var id: String = OUTPOSTS[i][0]
+		if kind == id or kind == mini_kind(id):
+			return i
+	return -1
+
+
 static func is_airborne(kind: String) -> bool:
 	var index := boss_index(kind)
-	return FLIGHT_OFFSETS.has(kind) or (index >= 0 and index % 2 == 1)
+	var outpost := outpost_index(kind)
+	return FLIGHT_OFFSETS.has(kind) or (index >= 0 and index % 2 == 1) or (outpost > 0 and outpost % 2 == 0)
 
 
 static func build(level: int) -> Dictionary:
 	var block := chapter(level)
-	if not boss_kind(level).is_empty():
+	if level % 10 == 0:
 		return _arena(block)
 
 	var rng := RandomNumberGenerator.new()
@@ -71,7 +98,7 @@ static func build(level: int) -> Dictionary:
 	var platforms: Array[Rect2] = []
 	var ladders: Array[Vector3] = []
 	var enemies: Array[Dictionary] = []
-	var roster := _roster(block)
+	var roster := _roster(level)
 	var steps := _heights(level)
 	var x := 0.0
 	var checkpoint := SPAWN
@@ -89,8 +116,8 @@ static func build(level: int) -> Dictionary:
 			platforms.append(Rect2(platform_x + 225, platform_y - 76, 176, 32))
 		if section > 0 and section < steps.size() - 1:
 			var kind: String = roster[(section + level) % roster.size()]
-			if block > 0 and level % 10 == 1 and section == 1:
-				kind = mini_kind(BOSSES[block - 1][0])
+			if section == 1 and not boss_kind(level - 1).is_empty():
+				kind = mini_kind(boss_kind(level - 1))
 			elif level == 11 and section == 2:
 				kind = "shield"
 			elif level == 21 and section == 2:
@@ -102,6 +129,17 @@ static func build(level: int) -> Dictionary:
 		x += width
 		if section < steps.size() - 1:
 			x += rng.randi_range(70, 105)
+	if is_outpost(level):
+		var floor_y := steps[-1]
+		var guard := boss_kind(level)
+		var last := ground[-1]
+		last.size.x += 1536.0
+		ground[-1] = last
+		checkpoint = Vector2(x + 118.0, floor_y)
+		platforms.append(Rect2(x + 342.0, floor_y - 92.0, 220, 32))
+		platforms.append(Rect2(x + 881.0, floor_y - 97.0, 220, 32))
+		enemies.append(_enemy(guard, x + 720.0, floor_y - (138.0 if is_airborne(guard) else 0.0), 235.0))
+		x += 1536.0
 	return {"width": x, "ground": ground, "platforms": platforms, "ladders": ladders,
 		"enemies": enemies, "checkpoint": checkpoint, "exit": Vector2(x - 210, steps[-1])}
 
@@ -116,7 +154,8 @@ static func _heights(level: int) -> Array[float]:
 		_: return [640.0, 576.0, 520.0, 325.0 - delta, 265.0 - delta, 308.0 - delta]
 
 
-static func _roster(block: int) -> Array:
+static func _roster(level: int) -> Array:
+	var block := chapter(level)
 	var roster := GROUND_ROSTER.duplicate()
 	roster.append("kite")
 	if block >= 1:
@@ -125,6 +164,8 @@ static func _roster(block: int) -> Array:
 		roster.append("dart")
 	for previous in range(maxi(0, block - 2), block):
 		roster.append(mini_kind(BOSSES[previous][0]))
+	if level % 10 >= 6:
+		roster.append(mini_kind(OUTPOSTS[block][0]))
 	return roster
 
 

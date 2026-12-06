@@ -9,8 +9,9 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | Input | Aksi |
 |---|---|
 | A/D atau ←/→ | Lari dan berbalik |
-| Space atau Z | Lompat. Tahan untuk melompat lebih tinggi |
-| W/S atau ↑/↓ | Panjat tangga |
+| Space, Z, atau ↑ | Lompat. Tahan untuk melompat lebih tinggi |
+| W/S atau ↑/↓ di area tangga | Panjat atau turun. Space untuk lepas dari tangga |
+| ↓ atau S di tanah | Menunduk dan berjalan pelan dengan hitbox lebih rendah |
 | E | Aktifkan kostum di meja rakit |
 | J | Gunakan jurus |
 | U | Ganti elemen |
@@ -44,6 +45,12 @@ KARDUS_TEST=1 godot --headless --path .
 
 Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleksi lima bagian, meja rakit, ketiga jurus, penyimpanan, checkpoint, dan pintu keluar.
 
+## Nyawa dan koleksi
+
+Tiga hati dasar masing-masing terdiri dari dua bagian. Setelah kelima bagian kostum dirakit, Rider mendapat lima poin pelindung kardus. Satu hit menghabiskan satu pelindung, lalu setiap hit setelah pelindung habis mengurangi setengah hati. Checkpoint baru, respawn lewat R atau saat nyawa habis, dan pergantian level memulihkan nyawa dan pelindung. Mengganti elemen tidak memulihkan pelindung.
+
+Lima ikon kecil menunjukkan dua tangan, dua kaki, dan helm. Ikon redup berarti bagian belum dikumpulkan. Ikon serupa di dunia membantu mengenali bagian yang sedang diambil.
+
 ## Kampanye 100 level
 
 | Level | Area | Boss di akhir bab |
@@ -59,20 +66,20 @@ Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleks
 | 81–90 | Benteng Lipatan | Ksatria Benteng, darat |
 | 91–100 | Puncak Imajinasi | Burung Hantu Imajinasi, udara |
 
-Level 2–100 memakai tata letak deterministik. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Boss mengunci pintu sampai kalah, dan setiap boss level 10–90 kembali sebagai musuh mini pada level berikutnya.
+Level 2–100 memakai tata letak deterministik. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Setiap level kelipatan lima berujung pada boss. Level 5, 15, 25, dan seterusnya punya rute lebih panjang, checkpoint, dan mini-boss di ujungnya. Boss utama tetap di level 10, 20, sampai 100. Semua boss mengunci pintu sampai kalah. Versi kecil tiap boss dari level 5 sampai 95 muncul di level berikutnya sebagai musuh biasa.
 
 Musuh biasa tumbang setelah **2–3 proyektil yang mengenai target**. Titik di atas kepala menunjukkan sisa nyawa. Penjaga Perisai, Kumbang Lipat, dan versi mini perlu tiga tembakan. Box Bot, Pot Bot, Kelinci Pegas, Pari Layang, dan Kometa Kertas perlu dua.
 
-Save lama tetap menyimpan level dan kostum. Checkpoint level 2 ke atas akan dimulai dari awal level sekali karena posisi medan berubah. Save yang sudah menamatkan kampanye lama dilanjutkan dari level 21 atau 26 sesuai versi yang diselesaikan.
+Save lama tetap menyimpan level dan kostum. Checkpoint dari versi kampanye 100 level kembali ke awal level sekali bila posisinya ada di level mini-boss yang sekarang diperpanjang. Save dari sebelum perubahan tata letak vertikal juga mereset checkpoint level 2 ke atas. Kampanye lama yang sudah tamat dilanjutkan dari level 21 atau 26 sesuai versi sebelumnya.
 
-Untuk melihat tebing awal atau arena terakhir dari `game/` tanpa mengubah save utama:
+Untuk mencoba mini-boss pertama atau arena terakhir dari `game/` tanpa mengubah save utama:
 
 ```bash
-KARDUS_PREVIEW_LEVEL=4 godot --path .
+KARDUS_PREVIEW_LEVEL=5 godot --path .
 KARDUS_PREVIEW_LEVEL=100 godot --path .
 ```
 
-Uji kampanye memuat 100 level, memakai input untuk menyeberang dan memanjat, menguji 10 arena, serta memeriksa versi mini, penyimpanan, dan perpindahan level.
+Uji kampanye memuat 100 level, memakai input untuk menyeberang dan memanjat, menguji 20 arena, serta memeriksa versi mini, penyimpanan, dan perpindahan level. Uji juga mencakup lompatan dengan tombol atas, menunduk di bawah langit-langit, dan damage setengah hati.
 
 ```bash
 godot --headless --path . --script res://tests/campaign_smoke.gd

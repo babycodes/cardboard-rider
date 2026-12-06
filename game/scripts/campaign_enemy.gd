@@ -26,6 +26,7 @@ var stride_speed := 0.0
 var base_paint := Color.WHITE
 var royal_profile: Array = []
 var chapter_index := -1
+var outpost := false
 var health := 0
 var maximum := 0
 var display_title := ""
@@ -43,15 +44,18 @@ var hop_time := 0.8
 
 func _ready() -> void:
 	chapter_index = Layout.boss_index(kind)
+	if chapter_index < 0:
+		chapter_index = Layout.outpost_index(kind)
+		outpost = chapter_index >= 0
 	airborne = Layout.is_airborne(kind)
 	if chapter_index >= 0:
-		royal_profile = Layout.BOSSES[chapter_index]
+		royal_profile = Layout.OUTPOSTS[chapter_index] if outpost else Layout.BOSSES[chapter_index]
 		boss = kind == royal_profile[0]
 		mini_boss = not boss
 		display_title = royal_profile[1] if boss else royal_profile[2]
 		base_paint = Color(royal_profile[3])
 		size = (Vector2(154, 102) if airborne else Vector2(150, 149)) if boss else (Vector2(87, 61) if airborne else Vector2(82, 82))
-		maximum = 8 + chapter_index * 2 if boss else 3
+		maximum = (6 + chapter_index if outpost else 8 + chapter_index * 2) if boss else 3
 		stride_speed = (108.0 if airborne else 102.0) + chapter_index * 3.5 if boss else (93.0 if airborne else 83.0)
 	else:
 		var spec: Array = SPECS[kind]
@@ -205,60 +209,131 @@ func _draw() -> void:
 	var h := size.y
 	var center := Vector2(0, -h * .52)
 	var leg := sin(age * 16.0) * 4.0 if absf(velocity.x) > 0.0 else 0.0
+	if boss or mini_boss:
+		_draw_royal(paint, w, h, center, leg)
+	else:
+		_draw_creature(paint, leg)
+	if not boss:
+		for i in maximum:
+			var pip := Vector2((i - (maximum - 1) * .5) * 11.0, -h - 12.0)
+			_disc(pip, 3.8, Color("#f9d68d") if i < health else Color("#7a6878"))
+
+
+func _draw_creature(paint: Color, leg: float) -> void:
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2(direction, 1))
+	var shine := paint.lightened(.28)
+	var dark := paint.darkened(.28)
+	match kind:
+		"sprout":
+			_feet(13.0, leg, dark)
+			draw_line(Vector2(0, -35), Vector2(0, -55), dark, 4.5, true)
+			_oval(Vector2(-9, -50), Vector2(11, 5), shine, -.55)
+			_oval(Vector2(9, -55), Vector2(12, 5), shine, -.42)
+			_shape([Vector2(-22, -36), Vector2(22, -36), Vector2(16, -8), Vector2(-15, -8)], paint)
+			_shape([Vector2(-24, -39), Vector2(24, -39), Vector2(23, -31), Vector2(-23, -31)], shine)
+			_face(Vector2(5, -24), 7, 3.3)
+		"beetle":
+			for x in [-23, -5, 16]:
+				draw_polyline(PackedVector2Array([Vector2(x, -24), Vector2(x-7, -12), Vector2(x+leg, -4)]), INK, 4.5, true)
+			_oval(Vector2(-12, -28), Vector2(29, 22), paint)
+			draw_arc(Vector2(-29, -27), 18, -1.13, .94, 14, dark, 2.6, true)
+			_oval(Vector2(21, -28), Vector2(16, 14), dark)
+			draw_polyline(PackedVector2Array([Vector2(28,-22), Vector2(43,-22), Vector2(49,-30),
+				Vector2(44,-37)]), shine, 4.4, true)
+			draw_line(Vector2(23,-36), Vector2(34,-48), INK, 2.8, true)
+			_face(Vector2(26,-30), 5.5, 3.1)
+		"hopper":
+			_disc(Vector2(-24,-25), 8, shine)
+			_oval(Vector2(-5,-10), Vector2(19,7), dark)
+			draw_polyline(PackedVector2Array([Vector2(-5,-32),Vector2(5,-27),Vector2(-14,-19),
+				Vector2(5,-14),Vector2(-5,-8)]), INK, 4.5, true)
+			_oval(Vector2(-9,-60), Vector2(6,17), paint, -.32)
+			_oval(Vector2(7,-65), Vector2(6,18), shine, .12)
+			_oval(Vector2(5,-36), Vector2(23,19), paint)
+			_oval(Vector2(16,-31), Vector2(12,9), shine)
+			_face(Vector2(9,-41), 7.5, 3.4)
+		"kite":
+			var flap := sin(age * 16.0) * 5.0
+			_shape([Vector2(-38,-31), Vector2(-70,-24 + flap), Vector2(-46,-32),
+				Vector2(-37,-39)], shine)
+			_shape([Vector2(41,-27), Vector2(-5,-53), Vector2(-42,-29), Vector2(-5,-9)], paint)
+			_shape([Vector2(-5,-53), Vector2(-5,-9), Vector2(41,-27)], shine)
+			draw_line(Vector2(-8,-48), Vector2(-8,-15), dark, 2.3, true)
+			_face(Vector2(12,-30), 7.2, 3.4)
+		"shield":
+			_feet(17.0, leg, dark)
+			_shape([Vector2(-18,-48), Vector2(19,-48), Vector2(24,-12), Vector2(-21,-12)], paint)
+			_oval(Vector2(-4,-58), Vector2(21,14), shine)
+			_shape([Vector2(-20,-61),Vector2(13,-61),Vector2(13,-49),Vector2(-19,-49)], dark)
+			draw_line(Vector2(-15,-55), Vector2(8,-55), Color("#ffecaa"), 2.8, true)
+			_shape([Vector2(4,-41), Vector2(32,-45), Vector2(35,-20), Vector2(21,-9),
+				Vector2(8,-17)], Color("#f0c787"))
+			draw_line(Vector2(19,-33), Vector2(23,-19), dark, 3.0, true)
+		"dart":
+			var flap := sin(age * 24.0) * 6.0
+			_shape([Vector2(-36,-25), Vector2(39,-28), Vector2(15,-12), Vector2(-3,-18)], paint)
+			_shape([Vector2(-35,-23), Vector2(-15,-38 + flap), Vector2(39,-28), Vector2(2,-24)], shine)
+			_shape([Vector2(-15,-38 + flap), Vector2(-23,-46), Vector2(8,-37)], paint)
+			draw_circle(Vector2(18,-28), 3.1, INK, true, -1, true)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _draw_royal(paint: Color, w: float, h: float, center: Vector2, leg: float) -> void:
+	var shine := paint.lightened(.28)
+	var dark := paint.darkened(.23)
+	var crest: int = royal_profile[7]
+	var top := -h + 24.0
 	if airborne:
 		var flap := sin(age * 19.0) * 13.0
 		for side in [-1, 1]:
-			_shape([center + Vector2(side * w * .54, 6), center + Vector2(side * w, -18 - flap),
-				center + Vector2(side * w * .83, 15), center + Vector2(side * w * .40, 23)], paint.lightened(.28))
-	elif kind == "hopper":
-		draw_polyline(PackedVector2Array([Vector2(0, -34), Vector2(-14, -25),
-			Vector2(12, -17), Vector2(-12, -9), Vector2(0, -4)]), INK, 4.0, true)
+			_shape([center + Vector2(side * w * .37, 7), center + Vector2(side * w, -22 - flap),
+				center + Vector2(side * w * .92, 8), center + Vector2(side * w * .65, 12),
+				center + Vector2(side * w * .69, 20), center + Vector2(side * w * .36, 26)], shine)
+			draw_line(center + Vector2(side * w * .82, -9 - flap * .45),
+				center + Vector2(side * w * .52, 12), dark, 2.6, true)
 	else:
+		_feet(w * .44, leg, dark, 10.0 if boss else 6.5)
 		for side in [-1, 1]:
-			_disc(Vector2(side * w * .55 + leg * side, -7), 8.0 if not boss else 13.0, Color("#8e624f"))
-	if kind == "sprout":
-		for side in [-1, 1]:
-			_disc(Vector2(side * 12, -h + 7), 12, paint.lightened(.24))
-	if kind == "hopper":
-		for side in [-1, 1]:
-			_shape([Vector2(side * 9, -h + 21), Vector2(side * 21, -h + 6), Vector2(side * 26, -h),
-				Vector2(side * 27, -h + 28)], paint.lightened(.15))
-	var royals := boss or mini_boss
-	var top := -h + (21 if kind == "hopper" else (24 if royals else 9))
-	_shape([Vector2(-w * .76, top), Vector2(w * .73, top), Vector2(w, top + 14),
-		Vector2(w * .84, -12), Vector2(-w * .83, -12), Vector2(-w, top + 14)], paint)
-	if royals:
-		var crest: int = royal_profile[7]
-		var spikes := 3 + crest % 4
-		var outline: Array[Vector2] = [Vector2(-w * .68, top + 6)]
-		for i in spikes * 2 + 1:
-			var x := lerpf(-w * .68, w * .68, float(i) / (spikes * 2))
-			var y := top - (6.0 if i % 2 == 0 else 22.0 + crest % 3 * 3.0)
-			outline.append(Vector2(x, y))
-		outline.append(Vector2(w * .68, top + 6))
-		_shape(outline, Color("#f0c77c").lerp(paint.lightened(.42), crest * .06))
-		if crest >= 2:
-			_disc(Vector2(0, top - 3), 5.0 if mini_boss else 8.0, paint.lightened(.37))
-	if kind == "beetle":
-		draw_line(Vector2(0, top + 2), Vector2(0, -17), INK, 3.0, true)
-		for side in [-1, 1]:
-			_disc(Vector2(side * w * .69, -23), 6, paint.darkened(.23))
-	var eye_y := maxf(top + 14, center.y)
-	var eye_dx := w * .25
-	for side in [-1, 1]:
-		_disc(Vector2(side * eye_dx + direction * 4, eye_y), 7 if boss else 4.7, Color("#ffeaca"))
-		draw_circle(Vector2(side * eye_dx + direction * 5, eye_y + 1), 2.3, INK, true, -1, true)
-	draw_line(Vector2(-w * .14, eye_y + 13), Vector2(w * .14, eye_y + 13), INK, 2.2, true)
+			var point := Vector2(side * w * .78, -h * .42)
+			draw_line(Vector2(side * w * .60, -h * .62), point, INK, 8.0 if boss else 5.0, true)
+			_disc(point + Vector2(side * w * .10, 5), w * .21, shine)
+	_shape([Vector2(-w * .62, top), Vector2(w * .62, top), Vector2(w * .79, top + 12),
+		Vector2(w * .70, -15), Vector2(-w * .69, -15), Vector2(-w * .79, top + 12)], paint)
+	var face_at := Vector2(0, lerpf(top, -15, .50))
+	_oval(face_at, Vector2(w * .60, maxf(11.0, h * .20)), dark)
+	_face(face_at, w * .23, 6.5 if boss else 4.0)
+	var peaks := 3 + crest % 4
+	var crown: Array[Vector2] = [Vector2(-w * .62, top + 5)]
+	for i in peaks * 2 + 1:
+		var x := lerpf(-w * .62, w * .62, float(i) / (peaks * 2))
+		var y := top - (6.0 if i % 2 == 0 else 20.0 + crest % 3 * 3.0)
+		crown.append(Vector2(x, y))
+	crown.append(Vector2(w * .62, top + 5))
+	_shape(crown, Color("#f0c77c").lerp(shine, minf(.75, crest * .05)))
+	var gem := Vector2(0, top - 4)
+	_shape([gem + Vector2(0,-6), gem + Vector2(6,0), gem + Vector2(0,6), gem + Vector2(-6,0)], shine)
 
-	if kind == "shield":
-		_shape([Vector2(-12, -31), Vector2(12, -31), Vector2(10, -20), Vector2(0, -14),
-			Vector2(-10, -20)], Color("#f0c787"))
-	elif kind == "dart":
-		draw_line(Vector2(-w * .66, -20), Vector2(w * .66, -20), Color("#fff5ba"), 3.0, true)
-	if not boss:
-		for i in maximum:
-			var pip := Vector2((i - (maximum - 1) * .5) * 11.0, -h - 10.0)
-			_disc(pip, 3.8, Color("#f9d68d") if i < health else Color("#7a6878"))
+
+func _face(at: Vector2, space: float, eye_radius: float) -> void:
+	for side in [-1, 1]:
+		var eye := at + Vector2(side * space, 0)
+		_disc(eye, eye_radius, Color("#fff1c6"))
+		draw_circle(eye + Vector2(eye_radius * .28, 0), eye_radius * .48, INK, true, -1, true)
+	draw_arc(at + Vector2(0, 5), eye_radius, .24, 2.9, 9, INK, 1.5, true)
+
+
+func _feet(spread: float, leg: float, paint: Color, radius := 7.0) -> void:
+	for side in [-1, 1]:
+		var center := Vector2(side * (spread + leg), -radius * .72)
+		_oval(center, Vector2(radius * 1.35, radius * .7), paint)
+
+
+func _oval(center: Vector2, radii: Vector2, paint: Color, tilt := 0.0) -> void:
+	var points: Array[Vector2] = []
+	for i in 22:
+		var point := Vector2.from_angle(i * TAU / 22.0) * radii
+		points.append(center + point.rotated(tilt))
+	_shape(points, paint)
 
 
 func _disc(at: Vector2, radius: float, fill: Color) -> void:
