@@ -1,8 +1,8 @@
 extends CharacterBody2D
 
 signal defeated
-signal health_changed(current: int, maximum: int)
 
+const Aim := preload("res://scripts/boss_aim.gd")
 const Layout := preload("res://scripts/campaign_layout.gd")
 const Shot := preload("res://scripts/campaign_hazard.gd")
 const Status := preload("res://scripts/element_status.gd")
@@ -40,6 +40,15 @@ var pause := 0.0
 var invulnerability := 0.0
 var attack_time := 1.5
 var warning := 0.0
+var layer_count := 1
+var layer_hp := 0
+var phase := 0
+var phase_pause := 0.0
+var attack_number := 0
+var attack_move := Aim.Move.AIM
+var locked_target := Vector2.ZERO
+var aim_locked := false
+var shot_paths: Array[Vector4] = []
 var hop_time := 0.8
 
 
@@ -56,7 +65,12 @@ func _ready() -> void:
 		display_title = royal_profile[1] if boss else royal_profile[2]
 		base_paint = Color(royal_profile[3])
 		size = (Vector2(154, 102) if airborne else Vector2(150, 149)) if boss else (Vector2(87, 61) if airborne else Vector2(82, 82))
-		maximum = (6 + chapter_index if outpost else 8 + chapter_index * 2) if boss else 3
+		if boss:
+			layer_count = 2 if outpost else 3
+			layer_hp = (5 if outpost else 6) + chapter_index / 2
+			maximum = layer_count * layer_hp
+		else:
+			maximum = 3
 		stride_speed = (108.0 if airborne else 102.0) + chapter_index * 3.5 if boss else (93.0 if airborne else 83.0)
 	else:
 		var spec: Array = SPECS[kind]
@@ -92,9 +106,10 @@ func _physics_process(delta: float) -> void:
 	age += delta
 	invulnerability = maxf(invulnerability - delta, 0.0)
 	pause = maxf(pause - delta, 0.0)
+	phase_pause = maxf(phase_pause - delta, 0.0)
 	status.tick(delta)
 	var active := is_instance_valid(player) and absf(player.global_position.x - global_position.x) < 700.0
-	if (boss or mini_boss) and active and not _immobile():
+	if (boss or mini_boss) and is_instance_valid(player) and (active or warning > 0.0) and not _immobile():
 		_update_attack(delta)
 	_move(delta, active)
 	if is_instance_valid(player) and hitbox.overlaps_body(player):
@@ -110,7 +125,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _immobile() -> bool:
-	return pause > 0.0 or status.frozen > 0.0
+	return pause > 0.0 or phase_pause > 0.0 or status.frozen > 0.0
 
 
 func _move(delta: float, active: bool) -> void:
@@ -127,7 +142,7 @@ func _move(delta: float, active: bool) -> void:
 	velocity.x = patrol_speed + status.push
 	if airborne:
 		var hover := sin(age * (1.2 if boss else 3.0)) * (33.0 if boss else 26.0)
-		velocity.y = (home.y + hover - global_position.y) * 5.0 if not _immobile() else 0.0
+		velocity.y = (home.y + hover - global_position.y) * 5.0 if not _immobile() and warning <= 0.0 else 0.0
 	else:
 		velocity.y = minf(velocity.y + 1500.0 * delta, 900)
 		if kind == "hopper" and active and not _immobile():
@@ -144,51 +159,73 @@ func _move(delta: float, active: bool) -> void:
 func _update_attack(delta: float) -> void:
 	if warning > 0.0:
 		warning -= delta
+		if not aim_locked:
+			_refresh_aim()
+			aim_locked = warning <= Aim.LOCK_WINDOW
 		if warning <= 0.0:
 			warning = 0.0
 			_fire()
 		return
+
 	attack_time -= delta
-	if attack_time <= 0.0:
-		warning = 0.64 if airborne else 0.77
+	if attack_time > 0.0:
+		return
+	attack_move = _next_attack()
+	aim_locked = false
+	warning = .83 if attack_move == Aim.Move.AIM else 1.05
+	_refresh_aim()
+
+
+func _next_attack() -> int:
+	if mini_boss or phase == 0 or attack_number % 3 == 2:
+		return Aim.Move.AIM
+	if phase >= 2 and attack_number % 3 == 1:
+		return Aim.Move.RAIN
+	if not airborne and absf(player.global_position.y - global_position.y) < 74.0:
+		return Aim.Move.WAVE
+	return Aim.Move.FAN
+
+
+func _refresh_aim() -> void:
+	var collider := player.get_node("Collision") as CollisionShape2D
+	locked_target = collider.global_position
+	var muzzle := global_position - Vector2(0, size.y * .56)
+	var burst_count: int = maxi(3, int(royal_profile[4]) | 1)
+	shot_paths = Aim.plan(attack_move, global_position, muzzle, locked_target, burst_count, phase)
 
 
 func _fire() -> void:
+	attack_number += 1
 	var rhythm: float = royal_profile[6]
-	var aimed_side := 1.0 if player.global_position.x >= global_position.x else -1.0
-	if mini_boss:
-		attack_time = 3.3
-		if airborne:
-			_spawn_shot(Vector2(aimed_side * 0.35, 1.0).normalized() * 305.0, Vector2(0, -9))
-		else:
-			_spawn_shot(Vector2(aimed_side * 325.0, 0), Vector2(aimed_side * (size.x * .5 + 10), -23))
-		return
-
-	var bolts: int = royal_profile[4]
 	var speed: float = royal_profile[5]
-	attack_time = rhythm * (0.72 if health * 2 <= maximum else 1.0)
-	if airborne:
-		var aim := clampf((player.global_position.x - global_position.x) / 320.0, -0.80, 0.80)
-		var spread := minf(1.12, .6 + chapter_index * .055)
-		for i in bolts:
-			var angle := lerpf(-spread, spread, float(i) / (bolts - 1))
-			_spawn_shot(Vector2(aim + angle, 1.0).normalized() * speed, Vector2(0, -13))
-	else:
-		for i in bolts:
-			var side := aimed_side if i % 2 == 0 else -aimed_side
-			var height := -28.0 - (i / 2) * 46.0
-			_spawn_shot(Vector2(side * speed, 0), Vector2(side * (size.x * .5 + 14), height))
+	attack_time = 3.3 if mini_boss else rhythm * (1.0 - phase * .15)
+	if mini_boss:
+		speed = 330.0
+	elif attack_move == Aim.Move.WAVE:
+		speed *= .88
+	for path in shot_paths:
+		var shot := Shot.new()
+		shot.speed = Vector2(path.z, path.w) * speed
+		shot.originator = self
+		shot.sky = airborne or attack_move == Aim.Move.RAIN
+		shot.attack_move = attack_move
+		if boss:
+			shot.add_to_group("boss_hazard")
+		get_parent().add_child(shot)
+		shot.global_position = Vector2(path.x, path.y)
+	shot_paths.clear()
 
 
-func _spawn_shot(speed: Vector2, offset: Vector2) -> void:
-	var shot := Shot.new()
-	shot.speed = speed
-	shot.originator = self
-	shot.sky = airborne
-	if boss:
-		shot.add_to_group("boss_hazard")
-	get_parent().add_child(shot)
-	shot.global_position = global_position + offset
+func layer_remaining() -> int:
+	return maxi(0, health - (layer_count - phase - 1) * layer_hp)
+
+
+func attack_hint() -> String:
+	if phase_pause > 0.0:
+		return "Lapisan pecah · Fase berikutnya"
+	if warning > 0.0:
+		return "%s · %s" % [Aim.name_of(attack_move), "Terkunci" if aim_locked else "Membidik"]
+	return ""
 
 
 func take_element_hit(element: int, wind := Status.Wind.GUST, travel_direction := 1) -> void:
@@ -205,7 +242,14 @@ func _hit(amount: int) -> bool:
 		return false
 	health = maxi(0, health - amount)
 	invulnerability = 0.26
-	health_changed.emit(health, maximum)
+	if boss and health > 0 and health <= maximum - (phase + 1) * layer_hp:
+		phase = mini((maximum - health) / layer_hp, layer_count - 1)
+		phase_pause = .58
+		warning = 0.0
+		aim_locked = false
+		shot_paths.clear()
+		attack_time = .82
+		attack_number = 0
 	Sfx.play("hit", -8.0)
 	if health == 0:
 		defeated.emit()
@@ -235,6 +279,25 @@ func _draw() -> void:
 			var pip := Vector2((i - (maximum - 1) * .5) * 11.0, -h - 12.0)
 			_disc(pip, 3.8, Color("#f9d68d") if i < health else Color("#7a6878"))
 	status.paint_marks(self, -h - 24.0)
+	if boss and warning > 0.0:
+		_draw_warning()
+
+
+func _draw_warning() -> void:
+	var color: Color = Aim.COLORS[attack_move]
+	color.a = .96 if aim_locked else .62
+	var crosshair := to_local(locked_target)
+	if attack_move != Aim.Move.WAVE:
+		draw_circle(crosshair, 14.0 if aim_locked else 19.0, color, false, 2.8, true)
+		draw_line(crosshair - Vector2(21, 0), crosshair + Vector2(21, 0), color, 1.8, true)
+		draw_line(crosshair - Vector2(0, 21), crosshair + Vector2(0, 21), color, 1.8, true)
+	for path in shot_paths:
+		var start := to_local(Vector2(path.x, path.y))
+		var travel := Vector2(path.z, path.w)
+		var length := 310.0 if attack_move == Aim.Move.RAIN else maxf(425.0, start.distance_to(crosshair) + 115.0)
+		draw_dashed_line(start, start + travel * length, color, 3.5 if aim_locked else 2.0, 12.0, true)
+		draw_circle(start, 6.0, color, true, -1, true)
+
 
 func _draw_creature(paint: Color, leg: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(direction, 1))

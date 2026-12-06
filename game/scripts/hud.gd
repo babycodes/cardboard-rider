@@ -15,7 +15,8 @@ var complete_title: Label
 var complete_subtitle: Label
 var level_label: Label
 var boss_label: Label
-var boss_bar: ProgressBar
+var boss_bars: Array[ProgressBar] = []
+var boss_hint: Label
 var message_tween: Tween
 
 
@@ -77,12 +78,30 @@ func _build() -> void:
 	boss_label = _label("", 23)
 	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	boss_panel.add_child(boss_label)
-	boss_bar = ProgressBar.new()
-	boss_bar.custom_minimum_size.y = 16.0
-	boss_bar.show_percentage = false
-	boss_panel.add_child(boss_bar)
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 5)
+	boss_panel.add_child(bars)
+	for i in 3:
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size.y = 16.0
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.show_percentage = false
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = [Color("#df846f"), Color("#efb468"), Color("#c594d3")][i]
+		fill.set_corner_radius_all(3)
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color("#4d3541")
+		frame.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", frame)
+		bars.add_child(bar)
+		boss_bars.append(bar)
+		bar.hide()
+	boss_hint = _label("", 17)
+	boss_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_panel.add_child(boss_hint)
 	boss_label.hide()
-	boss_bar.hide()
+	boss_hint.hide()
 
 	hint_label = _label("A/D atau ←/→ jalan · Space/↑ lompat · ↓ menunduk · W/S panjat · E rakit · J jurus · U elemen · R respawn · F2 ulang", 17)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -142,12 +161,16 @@ func set_level_title(number: int, area: String) -> void:
 	level_label.text = "Level %02d  ·  %s" % [number, area]
 
 
-func update_boss(title: String, current: int, maximum: int) -> void:
-	boss_label.text = title
-	boss_bar.max_value = maximum
-	boss_bar.value = current
-	boss_label.visible = current > 0
-	boss_bar.visible = current > 0
+func update_boss(title: String, total: int, layer_hp: int, layers: int, phase: int, attack: String) -> void:
+	boss_label.text = "%s  ·  Fase %d/%d" % [title, phase + 1, layers]
+	boss_label.visible = total > 0
+	boss_hint.text = attack
+	boss_hint.visible = total > 0 and not attack.is_empty()
+	for i in boss_bars.size():
+		var bar := boss_bars[i]
+		bar.visible = total > 0 and i < layers
+		bar.max_value = layer_hp
+		bar.value = clampi(total - layer_hp * (layers - 1 - i), 0, layer_hp)
 
 
 func _label(text: String, size: int) -> Label:

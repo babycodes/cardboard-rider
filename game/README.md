@@ -73,6 +73,16 @@ Lima ikon kecil menunjukkan dua tangan, dua kaki, dan helm. Ikon redup berarti b
 
 Level 2–100 memakai tata letak deterministik. Bentuk rumah, pohon, reruntuhan, pulau, dan tebing di latar juga diacak berdasarkan nomor level. Awan dan potongan kertas bergerak di kejauhan. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Setiap level kelipatan lima berujung pada boss. Level 5, 15, 25, dan seterusnya punya rute lebih panjang, checkpoint, dan mini-boss di ujungnya. Boss utama tetap di level 10, 20, sampai 100. Semua boss mengunci pintu sampai kalah. Versi kecil tiap boss dari level 5 sampai 95 muncul di level berikutnya sebagai musuh biasa.
 
+
+## Cara membaca jurus boss
+
+Mini-boss memiliki **dua lapisan nyawa**, sedangkan boss utama memiliki **tiga**. Bar terpisah di HUD menunjukkan lapisan yang masih utuh. Saat satu lapisan pecah, boss berhenti sebentar lalu menambah pola serangan baru. Pintu terbuka setelah lapisan terakhir habis.
+
+- **Tembakan Bidik.** Bidikan mengikuti hitbox Rider saat boss bersiap. Garis menjadi lebih terang saat arah terkunci. Setelah itu, pindah dari garis untuk menghindar.
+- **Rentetan.** Boss menembak menyebar dengan satu proyektil tepat ke pusat bidikan yang terkunci.
+- **Gelombang Tanah.** Boss darat menembak sepanjang lantai ke arah Rider. Lompat ke undakan rendah atau pakai Angin untuk melompati jalur gelombang.
+- **Hujan Kardus.** Pada fase terakhir, tiga garis vertikal menunjukkan tempat proyektil akan turun. Geser ke luar garis atau berlindung di bawah dek tengah. Dek atas juga membantu menyamakan tinggi untuk menembak boss udara.
+
 Musuh biasa tumbang setelah **2–3 proyektil yang mengenai target**. Titik di atas kepala menunjukkan sisa nyawa. Penjaga Perisai, Kumbang Lipat, dan versi mini perlu tiga tembakan. Box Bot, Pot Bot, Kelinci Pegas, Pari Layang, dan Kometa Kertas perlu dua.
 
 Save lama tetap menyimpan level dan kostum. Checkpoint dari versi kampanye 100 level kembali ke awal level sekali bila posisinya ada di level mini-boss yang sekarang diperpanjang. Save dari sebelum perubahan tata letak vertikal juga mereset checkpoint level 2 ke atas. Kampanye lama yang sudah tamat dilanjutkan dari level 21 atau 26 sesuai versi sebelumnya.
@@ -94,4 +104,10 @@ Uji pertarungan elemen, proyektil Angin, dan lawan bertanda:
 
 ```bash
 godot --headless --path . --script res://tests/element_smoke.gd
+```
+
+Uji khusus arena, bidikan, fase, dan perlindungan platform:
+
+```bash
+godot --headless --path . --script res://tests/boss_combat_smoke.gd
 ```

@@ -135,6 +135,7 @@ static func build(level: int) -> Dictionary:
 		x += width
 		if section < steps.size() - 1:
 			x += rng.randi_range(70, 105)
+	var arena := {}
 	if is_outpost(level):
 		var floor_y := steps[-1]
 		var guard := boss_kind(level)
@@ -142,12 +143,13 @@ static func build(level: int) -> Dictionary:
 		last.size.x += 1536.0
 		ground[-1] = last
 		checkpoint = Vector2(x + 118.0, floor_y)
-		platforms.append(Rect2(x + 342.0, floor_y - 92.0, 220, 32))
-		platforms.append(Rect2(x + 881.0, floor_y - 97.0, 220, 32))
-		enemies.append(_enemy(guard, x + 720.0, floor_y - (138.0 if is_airborne(guard) else 0.0), 235.0))
+		var arena_air := is_airborne(guard)
+		arena = {"point": Vector2(x + 720.0, floor_y), "airy": arena_air}
+		platforms.append_array(_dodge_decks(arena.point, arena_air))
+		enemies.append(_enemy(guard, x + 720.0, floor_y - (138.0 if arena_air else 0.0), 210.0))
 		x += 1536.0
 	return {"width": x, "ground": ground, "platforms": platforms, "ladders": ladders,
-		"enemies": enemies, "checkpoint": checkpoint, "exit": Vector2(x - 210, steps[-1])}
+		"enemies": enemies, "checkpoint": checkpoint, "exit": Vector2(x - 210, steps[-1]), "arena": arena}
 
 
 static func _heights(level: int) -> Array[float]:
@@ -177,8 +179,7 @@ static func _roster(level: int) -> Array:
 
 static func _arena(block: int) -> Dictionary:
 	var airy := block % 2 == 1
-	var decks: Array = [Rect2(2490, 530, 240, 32), Rect2(2780, 548, 155, 32),
-		Rect2(3300, 548, 168, 32), Rect2(3516, 524, 240, 32)] if airy else [Rect2(2520, 533, 256, 32), Rect2(3230, 532, 192, 32)]
+	var decks := _dodge_decks(Vector2(3080, 640), airy)
 	if block >= 2:
 		decks.append(Rect2(1830, 544, 218, 32))
 		decks.append(Rect2(3860, 534 - block * 2.0, 208, 32))
@@ -187,7 +188,19 @@ static func _arena(block: int) -> Dictionary:
 		"enemies": [_enemy("beetle", 1050, 640, 180), _enemy("kite", 1700, 548, 150),
 			_enemy(BOSSES[block][0], 3080, 500 if airy else 640, 390)],
 		"checkpoint": Vector2(2320, 640), "exit": Vector2(4580, 640),
+		"arena": {"point": Vector2(3080, 640), "airy": airy},
 	}
+
+
+static func _dodge_decks(center: Vector2, airy: bool) -> Array[Rect2]:
+	var decks: Array[Rect2] = []
+	var lift := 83.0 if airy else 73.0
+	for side in [-1.0, 1.0]:
+		# Low steps evade a floor wave. The side decks give a height and cover choice.
+		decks.append(Rect2(center + Vector2(side * 290.0 - 70.0, -lift), Vector2(140, 24)))
+		decks.append(Rect2(center + Vector2(side * 397.0 - 80.0, -lift - 64.0), Vector2(160, 24)))
+		decks.append(Rect2(center + Vector2(side * 495.0 - 70.0, -lift - 112.0), Vector2(140, 24)))
+	return decks
 
 
 static func _enemy(kind: String, x: float, y: float, roam: float) -> Dictionary:

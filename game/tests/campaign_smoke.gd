@@ -246,6 +246,8 @@ func _challenge(map: Node, player: CharacterBody2D, level: int) -> void:
 		var origin := shot.global_position
 		await _frames(4)
 		_check("boss %d hazard travels or hits a surface" % level, not is_instance_valid(shot) or shot.global_position.distance_to(origin) > 15.0)
+	for projectile in get_nodes_in_group("boss_hazard"):
+		projectile.queue_free()
 	boss.pause = 3.0
 	player.global_position = boss.global_position + Vector2(-145, 50.0 - boss.size.y * .5)
 	player.velocity = Vector2.ZERO
@@ -269,6 +271,7 @@ func _challenge(map: Node, player: CharacterBody2D, level: int) -> void:
 func _test_boss_frost(player: CharacterBody2D, boss: CharacterBody2D) -> void:
 	var first_hp: int = boss.health
 	boss.pause = 6.0
+	player.hurt_timer = 0.0
 	game.element = game.Suit.ICE
 	for stack in range(1, boss.status.frost_limit + 1):
 		player.global_position = boss.global_position + Vector2(-145, 50.0 - boss.size.y * .5)

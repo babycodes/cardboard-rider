@@ -2,6 +2,7 @@ extends Node2D
 ## Builds the original yard or a procedural campaign stage.
 const Campaign := preload("res://scripts/campaign_layout.gd")
 const Enemy := preload("res://scripts/campaign_enemy.gd")
+const ArenaVisual := preload("res://scripts/boss_arena_visual.gd")
 const Scenery := preload("res://scripts/campaign_scenery.gd")
 
 const GROUND_TEX: Texture2D = preload("res://assets/level/terrain/ground.png")
@@ -111,6 +112,13 @@ func _build_campaign() -> void:
 	add_child(scenery)
 	_build_ground(route.ground)
 	_build_platforms([], route.platforms)
+	if not route.arena.is_empty():
+		var arena := ArenaVisual.new()
+		arena.position = route.arena.point
+		arena.airy = route.arena.airy
+		arena.tint = Color(Campaign.AREAS[field][3]) if field > 0 else Color("#eabb79")
+		arena.z_index = -1
+		add_child(arena)
 	for ladder: Vector3 in route.ladders:
 		_build_ladder(ladder.x, ladder.y, ladder.z)
 	$Checkpoint.position = route.checkpoint
@@ -129,19 +137,14 @@ func _build_campaign() -> void:
 				continue
 			boss = enemy
 			enemy.defeated.connect(_boss_defeated)
-			enemy.health_changed.connect(_boss_health_changed)
 		add_child(enemy)
 
 
 func _process(_delta: float) -> void:
 	if is_instance_valid(boss) and boss.health > 0 and absf(boss.global_position.x - $Player.global_position.x) < 690.0:
-		$HUD.update_boss(boss.display_title, boss.health, boss.maximum)
+		$HUD.update_boss(boss.display_title, boss.health, boss.layer_hp, boss.layer_count, boss.phase, boss.attack_hint())
 	else:
-		$HUD.update_boss("", 0, 1)
-
-
-func _boss_health_changed(current: int, maximum: int) -> void:
-	$HUD.update_boss(boss.display_title, current, maximum)
+		$HUD.update_boss("", 0, 1, 1, 0, "")
 
 
 func _boss_defeated() -> void:
