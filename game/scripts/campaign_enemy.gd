@@ -6,6 +6,7 @@ const Aim := preload("res://scripts/boss_aim.gd")
 const Layout := preload("res://scripts/campaign_layout.gd")
 const Shot := preload("res://scripts/campaign_hazard.gd")
 const Status := preload("res://scripts/element_status.gd")
+const Suit := preload("res://scripts/cardboard_suit.gd")
 const SPECS := {
 	"sprout": ["Pot Bot", Color("#88ae6e"), Vector2(61, 54), 2, 62.0],
 	"beetle": ["Kumbang Lipat", Color("#aa6a58"), Vector2(92, 55), 3, 116.0],
@@ -34,6 +35,7 @@ var display_title := ""
 var airborne := false
 var boss := false
 var mini_boss := false
+var portal_guard := false
 var direction := -1.0
 var age := 0.0
 var pause := 0.0
@@ -81,6 +83,10 @@ func _ready() -> void:
 		stride_speed = spec[4]
 	health = maximum
 	status.configure(boss, outpost)
+	# Some enemies randomly shrug portal damage off.
+	if not boss and randf() < (0.6 if mini_boss else 0.3):
+		portal_guard = true
+		status.blocked |= 1 << Suit.PORTAL
 	home = global_position
 	add_to_group("enemy")
 	var center := Vector2(0, -size.y * .5)
@@ -115,10 +121,10 @@ func _physics_process(delta: float) -> void:
 	if is_instance_valid(player) and hitbox.overlaps_body(player):
 		var player_on_top := player.global_position.y < global_position.y - size.y + 12.0
 		if player_on_top and player.velocity.y > 45.0:
-			if not status.locked and _hit(1):
-				player.bounce()
-			elif status.locked:
-				player.bounce()
+			# Stomping always works, even on "Wajib" enemies and bosses, so a
+			# rider without a suit can still fight.
+			_hit(1)
+			player.bounce()
 		elif not player_on_top and not _immobile():
 			player.take_damage(global_position)
 	queue_redraw()
@@ -237,6 +243,16 @@ func take_element_hit(element: int, wind := Status.Wind.GUST, travel_direction :
 	queue_redraw()
 
 
+func take_portal_hit(amount: int) -> bool:
+	if health <= 0 or invulnerability > 0.0:
+		return false
+	if portal_guard:
+		status.block_flash = 0.26
+		queue_redraw()
+		return false
+	return _hit(amount)
+
+
 func _hit(amount: int) -> bool:
 	if health <= 0 or invulnerability > 0.0:
 		return false
@@ -253,6 +269,15 @@ func _hit(amount: int) -> bool:
 	Sfx.play("hit", -8.0)
 	if health == 0:
 		defeated.emit()
+		Game.add_element_stack(2 if boss else 1)
+		if boss:
+			Game.drop_loot(global_position, "boss")
+		elif mini_boss:
+			Game.drop_loot(global_position, "mini")
+		elif maximum >= 3:
+			Game.drop_loot(global_position, "tough")
+		elif maximum >= 2:
+			Game.drop_loot(global_position, "basic")
 		queue_free()
 	return true
 
@@ -285,18 +310,19 @@ func _draw() -> void:
 
 func _draw_warning() -> void:
 	var color: Color = Aim.COLORS[attack_move]
-	color.a = .96 if aim_locked else .62
-	var crosshair := to_local(locked_target)
-	if attack_move != Aim.Move.WAVE:
-		draw_circle(crosshair, 14.0 if aim_locked else 19.0, color, false, 2.8, true)
-		draw_line(crosshair - Vector2(21, 0), crosshair + Vector2(21, 0), color, 1.8, true)
-		draw_line(crosshair - Vector2(0, 21), crosshair + Vector2(0, 21), color, 1.8, true)
-	for path in shot_paths:
-		var start := to_local(Vector2(path.x, path.y))
-		var travel := Vector2(path.z, path.w)
-		var length := 310.0 if attack_move == Aim.Move.RAIN else maxf(425.0, start.distance_to(crosshair) + 115.0)
-		draw_dashed_line(start, start + travel * length, color, 3.5 if aim_locked else 2.0, 12.0, true)
-		draw_circle(start, 6.0, color, true, -1, true)
+	var pulse := 0.5 + 0.5 * sin(age * 16.0)
+	color.a = 0.95 if aim_locked else 0.45 + 0.4 * pulse
+	var target := to_local(locked_target)
+	# A single blinking pointer instead of dashed aim lines.
+	var pointer := PackedVector2Array([
+		target + Vector2(0, -8),
+		target + Vector2(-9, -20),
+		target + Vector2(9, -20),
+	])
+	draw_colored_polygon(pointer, color)
+	draw_circle(target, 15.0 + 4.0 * pulse, color, false, 2.2, true)
+	if aim_locked:
+		draw_circle(target, 4.0, color, true, -1, true)
 
 
 func _draw_creature(paint: Color, leg: float) -> void:

@@ -2,8 +2,12 @@ extends CanvasLayer
 const Suit := preload("res://scripts/cardboard_suit.gd")
 
 const RiderIcons := preload("res://scripts/rider_hud_icons.gd")
+const ElementIcon := preload("res://scripts/element_icon.gd")
 
-var stage_label: Label
+var element_icon: Control
+var buff_label: Label
+var stack_label: Label
+var naga_stack_label: Label
 var collection_icons: Control
 var vitals_icons: Control
 var hint_label: Label
@@ -25,6 +29,7 @@ func _ready() -> void:
 	_build()
 	Game.suit_changed.connect(_on_suit_changed)
 	Game.vitals_changed.connect(_on_vitals_changed)
+	Game.buffs_changed.connect(_on_buffs_changed)
 	Game.message_requested.connect(flash_message)
 	Game.confirm_requested.connect(show_confirm)
 	Game.confirm_cleared.connect(clear_confirm)
@@ -63,8 +68,21 @@ func _build() -> void:
 	collection_icons.tooltip_text = "Pelindung tangan kiri dan kanan, kaki kiri dan kanan, serta helm."
 	collection_icons.custom_minimum_size = Vector2(145, 26)
 	column.add_child(collection_icons)
-	stage_label = _label("Anak biasa", 19)
-	column.add_child(stage_label)
+	var element_row := HBoxContainer.new()
+	element_row.add_theme_constant_override("separation", 8)
+	column.add_child(element_row)
+	element_icon = ElementIcon.new()
+	element_icon.custom_minimum_size = Vector2(30, 30)
+	element_row.add_child(element_icon)
+	buff_label = _label("", 17)
+	buff_label.add_theme_color_override("font_color", Color("#ffd66e"))
+	element_row.add_child(buff_label)
+	stack_label = _label("", 16)
+	stack_label.add_theme_color_override("font_color", Color("#c9a6ff"))
+	element_row.add_child(stack_label)
+	naga_stack_label = _label("", 16)
+	naga_stack_label.add_theme_color_override("font_color", Color("#ffcf7a"))
+	element_row.add_child(naga_stack_label)
 	vitals_icons = RiderIcons.new()
 	vitals_icons.custom_minimum_size = Vector2(110, 28)
 	column.add_child(vitals_icons)
@@ -103,13 +121,16 @@ func _build() -> void:
 	boss_label.hide()
 	boss_hint.hide()
 
-	hint_label = _label("A/D atau ←/→ jalan · Space/↑ lompat · ↓ menunduk · W/S panjat · E rakit · J jurus · U elemen · R respawn · F2 ulang", 17)
+	hint_label = _label("A/D gerak · Space lompat · ↓ tunduk · W/S tangga · E rakit · J jurus · U elemen · K ultimate · C skil · F void · G rubah · V jepit · R respawn · F2 ulang", 15)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -42
 	hint_label.offset_bottom = -12
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.modulate = Color(1, 1, 1, 0.85)
 	root.add_child(hint_label)
+	var touch_ui = get_node_or_null("/root/TouchUI")
+	if touch_ui and touch_ui.visible:
+		hint_label.visible = false
 
 	prompt_label = _label("", 22)
 	prompt_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -187,20 +208,28 @@ func _label(text: String, size: int) -> Label:
 func refresh() -> void:
 	_on_suit_changed()
 	_on_vitals_changed(Game.half_hearts, Game.armor)
+	_on_buffs_changed()
 
 
 func _on_suit_changed() -> void:
 	collection_icons.parts_mask = Game.part_mask()
 	collection_icons.queue_redraw()
-	stage_label.text = "Jurus %s  [J]" % Suit.ELEMENT_NAMES[Game.element] if Game.suit_ready else "Anak biasa"
-	stage_label.modulate = Suit.COLORS[Game.element] if Game.suit_ready else Color.WHITE
+	element_icon.element = Game.element
+	element_icon.enabled = Game.suit_ready
+	element_icon.queue_redraw()
+
+
+func _on_buffs_changed() -> void:
+	buff_label.text = "TEMBAKAN 2×" if Game.has_double_shot() else ""
+	stack_label.text = "P %d/%d" % [Game.portal_stacks, Game.VOID_COST]
+	naga_stack_label.text = "N %d/%d" % [Game.dragon_stacks, Game.DRAGON_ULT_COST]
 
 
 func _on_vitals_changed(half_hearts: int, armor: int) -> void:
 	vitals_icons.half_hearts = half_hearts
 	vitals_icons.armor = armor
 	vitals_icons.show_armor = Game.suit_ready
-	vitals_icons.custom_minimum_size.y = 50.0 if Game.suit_ready else 28.0
+	vitals_icons.custom_minimum_size = Vector2(35.0 * Game.max_hearts + 6.0, 50.0 if Game.suit_ready else 28.0)
 	vitals_icons.queue_redraw()
 
 

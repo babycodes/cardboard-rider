@@ -4,6 +4,12 @@ const Campaign := preload("res://scripts/campaign_layout.gd")
 const Enemy := preload("res://scripts/campaign_enemy.gd")
 const ArenaVisual := preload("res://scripts/boss_arena_visual.gd")
 const Scenery := preload("res://scripts/campaign_scenery.gd")
+const Suit := preload("res://scripts/cardboard_suit.gd")
+const ShardScene := preload("res://scenes/shard.tscn")
+
+const RECOVERY_INTERVAL := 5.0
+const RECOVERY_START_DELAY := 2.0
+const MAX_RECOVERY_PARTS := 3
 
 const GROUND_TEX: Texture2D = preload("res://assets/level/terrain/ground.png")
 const PLATFORM_TEX: Texture2D = preload("res://assets/level/terrain/platform.png")
@@ -42,6 +48,8 @@ var field := 0
 var field_tint := Color.WHITE
 var soil := DIRT_COLOR
 var boss: CharacterBody2D
+var recovery_timer := RECOVERY_START_DELAY
+var was_recovering := false
 
 
 func _ready() -> void:
@@ -140,11 +148,78 @@ func _build_campaign() -> void:
 		add_child(enemy)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if is_instance_valid(boss) and boss.health > 0 and absf(boss.global_position.x - $Player.global_position.x) < 690.0:
 		$HUD.update_boss(boss.display_title, boss.health, boss.layer_hp, boss.layer_count, boss.phase, boss.attack_hint())
 	else:
 		$HUD.update_boss("", 0, 1, 1, 0, "")
+	_update_recovery(delta)
+
+
+## After the suit shatters, replacement parts appear around the player every
+## few seconds until the set is complete. Spawning pauses during a boss fight,
+## where stomping is the fallback attack.
+func _update_recovery(delta: float) -> void:
+	if Game.suit_ready:
+		was_recovering = false
+		for node in get_tree().get_nodes_in_group("recovery_part"):
+			if is_instance_valid(node):
+				node.queue_free()
+		return
+	if not Game.recovery_mode:
+		return
+	if not was_recovering:
+		was_recovering = true
+		recovery_timer = RECOVERY_START_DELAY
+	if Game.level_finished or Game.part_count() >= Suit.PART_NAMES.size():
+		return
+	if is_instance_valid(boss) and boss.health > 0 and absf(boss.global_position.x - $Player.global_position.x) < 690.0:
+		return
+	recovery_timer -= delta
+	if recovery_timer > 0.0:
+		return
+	recovery_timer = RECOVERY_INTERVAL
+	if get_tree().get_nodes_in_group("recovery_part").size() >= MAX_RECOVERY_PARTS:
+		return
+	_spawn_recovery_part()
+
+
+func _spawn_recovery_part() -> void:
+	var missing: Array[int] = []
+	for slot in Suit.PART_NAMES.size():
+		if (Game.part_mask() & (1 << slot)) == 0:
+			missing.append(slot)
+	if missing.is_empty():
+		return
+	var slot: int = missing[randi() % missing.size()]
+	var pickup_id := ""
+	for key in Suit.PART_IDS:
+		if int(Suit.PART_IDS[key]) == slot:
+			pickup_id = key
+			break
+	if pickup_id.is_empty():
+		return
+	var player := $Player as CharacterBody2D
+	var side := 1.0 if randf() < 0.5 else -1.0
+	var x := clampf(player.global_position.x + side * randf_range(170.0, 420.0), 60.0, world_right - 60.0)
+	var ground := _find_ground(x)
+	if ground == Vector2.INF:
+		return
+	var shard := ShardScene.instantiate()
+	shard.pickup_id = pickup_id
+	shard.position = ground
+	add_child(shard)
+	shard.add_to_group("recovery_part")
+	Game.message_requested.emit("Bagian kostum muncul di dekatmu!")
+
+
+func _find_ground(x: float) -> Vector2:
+	var query := PhysicsRayQueryParameters2D.create(Vector2(x, 40.0), Vector2(x, 900.0))
+	query.exclude = [$Player.get_rid()]
+	var hit := get_world_2d().direct_space_state.intersect_ray(query)
+	if hit.is_empty():
+		return Vector2.INF
+	return Vector2(x, hit.position.y)
 
 
 func _boss_defeated() -> void:
@@ -254,6 +329,9 @@ func _run_smoke_test() -> void:
 	if not _check("first projectile damages and freezes Box Bot", is_instance_valid(bot) and bot.health == 1 and bot.status.frozen > 0.0):
 		failures += 1
 	await _wait_frames(10)
+	await _press("cycle_element")
+	await _press("cycle_element")
+	await _press("cycle_element")
 	await _press("cycle_element")
 	await _press("cycle_element")
 	await _press("element_power")

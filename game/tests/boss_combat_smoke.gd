@@ -16,6 +16,11 @@ func _initialize() -> void:
 func _run() -> void:
 	game = root.get_node("Game")
 	game.preview_run = true
+	game.permanent_double = false
+	game.double_timer = 0.0
+	game.max_hearts = 3
+	game.portal_stacks = 0
+	game.dragon_stacks = 0
 	game.suit_ready = true
 	game.campaign_finished = false
 	for number in [10, 20]:

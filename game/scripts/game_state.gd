@@ -1,6 +1,7 @@
 extends Node
 const Campaign := preload("res://scripts/campaign_layout.gd")
 const Suit := preload("res://scripts/cardboard_suit.gd")
+const PickupScript := preload("res://scripts/pickup.gd")
 
 signal shards_changed(total: int)
 signal suit_changed
@@ -10,17 +11,28 @@ signal checkpoint_activated(position: Vector2)
 signal respawn_requested
 signal confirm_requested(text: String)
 signal confirm_cleared
+signal buffs_changed
 
 const SAVE_PATH := "user://save_kardus.json"
 const LAYOUT_VERSION := 3
 const MAX_HEARTS := 3
 const MAX_ARMOR := 5
 const CONFIRM_WINDOW_MS := 2500
+const ULTIMATE_COST := 5
+const DRAGON_ULT_COST := 2
+const VOID_COST := 20
+const MAX_STACKS := 99
 var shards := 0
 var collected_shards: Array[String] = []
 var suit_ready := false
+var recovery_mode := false
 var element := Suit.FIRE
 var half_hearts := MAX_HEARTS * 2
+var max_hearts := MAX_HEARTS
+var permanent_double := false
+var double_timer := 0.0
+var portal_stacks := 0
+var dragon_stacks := 0
 var armor := 0
 var checkpoint_pos := Vector2(220, 640)
 var level_finished := false
@@ -61,9 +73,23 @@ func _register_inputs() -> void:
 	_add_action("interact", [KEY_E, KEY_ENTER])
 	_add_action("element_power", [KEY_J])
 	_add_action("cycle_element", [KEY_U])
+	_add_action("ultimate", [KEY_K])
+	_add_action("stealth", [KEY_C])
+	_add_action("void", [KEY_F])
+	_add_action("blue_fox", [KEY_G])
+	_add_action("dragon_pincer", [KEY_V])
+	_add_mouse_action("primary_attack", MOUSE_BUTTON_LEFT)
 	_add_action("respawn", [KEY_R])
 	_add_action("restart_run", [KEY_F2])
 	_add_action("toggle_fullscreen", [KEY_F11])
+
+
+func _add_mouse_action(action: StringName, button: MouseButton) -> void:
+	if not InputMap.has_action(action):
+		InputMap.add_action(action)
+	var event := InputEventMouseButton.new()
+	event.button_index = button
+	InputMap.action_add_event(action, event)
 
 
 func _add_action(action: StringName, keys: Array) -> void:
@@ -108,10 +134,14 @@ func _request_confirm(action: String) -> void:
 		confirm_requested.emit("Tekan F2 sekali lagi untuk mulai ulang (progres dihapus)")
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if pending_confirm != "" and Time.get_ticks_msec() > confirm_until:
 		pending_confirm = ""
 		confirm_cleared.emit()
+	if double_timer > 0.0:
+		double_timer = maxf(0.0, double_timer - delta)
+		if double_timer == 0.0 and not permanent_double:
+			buffs_changed.emit()
 
 
 # ---------------------------------------------------------------------------
@@ -125,6 +155,13 @@ func collect_shard(id: String) -> bool:
 	shards_changed.emit(shards)
 	suit_changed.emit()
 	message_requested.emit("%s ditemukan" % Suit.PART_NAMES[Suit.PART_IDS[id]] if Suit.PART_IDS.has(id) else "Serpihan kardus ditemukan")
+	if recovery_mode and part_mask() == Suit.FULL:
+		recovery_mode = false
+		suit_ready = true
+		armor = MAX_ARMOR
+		suit_changed.emit()
+		vitals_changed.emit(half_hearts, armor)
+		message_requested.emit("Kostum pulih! J untuk jurus, U untuk ganti elemen")
 	save_game()
 	return true
 
@@ -149,6 +186,7 @@ func assemble_suit() -> bool:
 	if suit_ready or part_mask() != Suit.FULL:
 		return false
 	suit_ready = true
+	recovery_mode = false
 	armor = MAX_ARMOR
 	suit_changed.emit()
 	vitals_changed.emit(half_hearts, armor)
@@ -172,16 +210,145 @@ func cycle_element() -> void:
 func damage_player() -> int:
 	if armor > 0:
 		armor -= 1
+		if armor == 0 and suit_ready:
+			_break_suit()
 	else:
 		half_hearts = maxi(0, half_hearts - 1)
 	vitals_changed.emit(half_hearts, armor)
 	return half_hearts
 
 
+## The cardboard suit shatters: piece progress is lost and the player has to
+## gather replacement parts (the stage spawns them over time).
+func _break_suit() -> void:
+	suit_ready = false
+	recovery_mode = true
+	collected_shards.clear()
+	shards = 0
+	max_hearts = MAX_HEARTS
+	half_hearts = mini(half_hearts, max_hearts * 2)
+	permanent_double = false
+	double_timer = 0.0
+	buffs_changed.emit()
+	suit_changed.emit()
+	shards_changed.emit(shards)
+	message_requested.emit("Kostum kardus hancur! Kumpulkan bagiannya lagi")
+
+
 func reset_health() -> void:
-	half_hearts = MAX_HEARTS * 2
+	half_hearts = max_hearts * 2
 	armor = MAX_ARMOR if suit_ready else 0
 	vitals_changed.emit(half_hearts, armor)
+
+
+## One user half-heart is worth two cardboard plates. A heart pickup heals a
+## half-heart; when health is full it converts into two armor plates instead.
+func heal_player() -> void:
+	if half_hearts < max_hearts * 2:
+		half_hearts += 1
+		vitals_changed.emit(half_hearts, armor)
+		message_requested.emit("Nyawa bertambah")
+	elif suit_ready and armor < MAX_ARMOR:
+		var gained := mini(2, MAX_ARMOR - armor)
+		armor += gained
+		vitals_changed.emit(half_hearts, armor)
+		message_requested.emit("Nyawa penuh: +%d pelindung" % gained)
+	elif suit_ready:
+		message_requested.emit("Nyawa dan pelindung sudah penuh")
+	else:
+		message_requested.emit("Nyawa sudah penuh")
+
+
+func grant_rare_heart() -> void:
+	max_hearts = mini(max_hearts + 1, 6)
+	half_hearts = mini(max_hearts * 2, half_hearts + 2)
+	vitals_changed.emit(half_hearts, armor)
+	buffs_changed.emit()
+	message_requested.emit("Hadiah bos: nyawa maksimal +1")
+
+
+func grant_double(permanent: bool, seconds := 18.0) -> void:
+	permanent_double = permanent_double or permanent
+	double_timer = maxf(double_timer, seconds)
+	buffs_changed.emit()
+	message_requested.emit("Hadiah bos: tembakan ganda!" if permanent else "Tembakan ganda untuk sementara!")
+
+
+func has_double_shot() -> bool:
+	return permanent_double or double_timer > 0.0
+
+
+## Kills feed the stack pool of the active Portal/Naga element.
+func add_element_stack(amount := 1) -> void:
+	if element == Suit.DRAGON:
+		dragon_stacks = mini(MAX_STACKS, dragon_stacks + amount)
+	elif element == Suit.PORTAL:
+		portal_stacks = mini(MAX_STACKS, portal_stacks + amount)
+	else:
+		return
+	buffs_changed.emit()
+
+
+func can_use_ultimate() -> bool:
+	return suit_ready and portal_stacks >= ULTIMATE_COST
+
+
+func consume_ultimate() -> bool:
+	if not can_use_ultimate():
+		return false
+	portal_stacks -= ULTIMATE_COST
+	buffs_changed.emit()
+	return true
+
+
+func can_use_dragon_ult() -> bool:
+	return suit_ready and dragon_stacks >= DRAGON_ULT_COST
+
+
+func consume_dragon_ult() -> bool:
+	if not can_use_dragon_ult():
+		return false
+	dragon_stacks -= DRAGON_ULT_COST
+	buffs_changed.emit()
+	return true
+
+
+func can_use_void() -> bool:
+	return suit_ready and portal_stacks >= VOID_COST
+
+
+func consume_void() -> bool:
+	if not can_use_void():
+		return false
+	portal_stacks -= VOID_COST
+	buffs_changed.emit()
+	return true
+
+
+func drop_loot(world_position: Vector2, tier: String) -> void:
+	var scene := get_tree().current_scene
+	if scene == null:
+		return
+	var kind := ""
+	match tier:
+		"boss":
+			kind = "rare_heart" if randi() % 2 == 0 else "rare_double"
+		"mini":
+			kind = "double" if randi() % 2 == 0 else "heart"
+		"tough":
+			if randf() > 0.45:
+				return
+			kind = "double" if randi() % 2 == 0 else "heart"
+		"basic":
+			if randf() > 0.22:
+				return
+			kind = "double" if randi() % 2 == 0 else "heart"
+		_:
+			return
+	var pickup = PickupScript.new()
+	pickup.kind = kind
+	pickup.position = world_position + Vector2(0, -36)
+	scene.add_child(pickup)
 
 
 func activate_checkpoint(pos: Vector2) -> void:
@@ -210,7 +377,6 @@ func advance_level() -> bool:
 	level_number += 1
 	pending_confirm = ""
 	checkpoint_pos = spawn_pos
-	reset_health()
 	save_game()
 	get_tree().call_deferred("reload_current_scene")
 	return true
@@ -226,6 +392,11 @@ func save_game() -> void:
 		"shards": shards,
 		"collected": collected_shards,
 		"suit_ready": suit_ready,
+		"recovery": recovery_mode,
+		"max_hearts": max_hearts,
+		"permanent_double": permanent_double,
+		"stacks": portal_stacks,
+		"dragon_stacks": dragon_stacks,
 		"element": element,
 		"level": level_number,
 		"campaign_finished": campaign_finished,
@@ -254,10 +425,16 @@ func load_game() -> void:
 		for id in collected:
 			collected_shards.append(str(id))
 	suit_ready = data.get("suit_ready", false) == true and part_mask() == Suit.FULL
+	recovery_mode = data.get("recovery", false) == true and not suit_ready
+	max_hearts = clampi(int(data.get("max_hearts", MAX_HEARTS)), MAX_HEARTS, 6) if suit_ready else MAX_HEARTS
+	permanent_double = data.get("permanent_double", false) == true and suit_ready
+	portal_stacks = clampi(int(data.get("stacks", 0)), 0, MAX_STACKS)
+	dragon_stacks = clampi(int(data.get("dragon_stacks", 0)), 0, MAX_STACKS)
+	double_timer = 0.0
 	element = clampi(int(data.get("element", Suit.FIRE)), 0, Suit.ELEMENT_NAMES.size() - 1)
-	half_hearts = MAX_HEARTS * 2
+	half_hearts = max_hearts * 2
 	armor = MAX_ARMOR if suit_ready else 0
-	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT) if suit_ready else 1
+	level_number = clampi(int(data.get("level", 1)), 1, Campaign.LEVEL_COUNT)
 	var completed: bool = data.get("campaign_finished", false) == true
 	campaign_finished = level_number == Campaign.LEVEL_COUNT and completed
 	# Older campaigns stopped at either level 20 or 25.
@@ -278,10 +455,16 @@ func restart_run() -> void:
 	shards = 0
 	collected_shards.clear()
 	suit_ready = false
+	recovery_mode = false
+	max_hearts = MAX_HEARTS
+	permanent_double = false
+	double_timer = 0.0
+	portal_stacks = 0
+	dragon_stacks = 0
 	element = Suit.FIRE
 	level_number = 1
 	campaign_finished = false
-	half_hearts = MAX_HEARTS * 2
+	half_hearts = max_hearts * 2
 	armor = MAX_ARMOR if suit_ready else 0
 	checkpoint_pos = spawn_pos
 	level_finished = false

@@ -13,7 +13,13 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | W/S atau ↑/↓ di area tangga | Panjat atau turun. Space untuk lepas dari tangga |
 | ↓ atau S di tanah | Menunduk dan berjalan pelan dengan hitbox lebih rendah |
 | E | Aktifkan kostum di meja rakit |
-| J | Gunakan jurus |
+| J | Gunakan jurus (lambang elemen di HUD) |
+| K | Ultimate: **Portal** mengirim musuh ke alam lain (5 stack); **Naga** berubah menjadi Naga Besar 5 detik (2 stack) |
+| M1 | Klik kiri: cakar saat Naga Besar, atau tombak cahaya saat elemen **Cahaya** |
+| V | Dua naga menjepit musuh (khusus elemen **Naga**, cooldown 60 detik) |
+| C | **Portal**: menghilang 4 detik; **Cahaya**: hujan void |
+| F | Void: menyedot semua musuh di sekitar saat elemen **Portal** aktif (butuh 20 stack) |
+| G | Rubah Api Biru saat elemen **Portal** aktif: 4 api biru di belakang pemain menembaki musuh otomatis |
 | U | Ganti elemen |
 | R lalu R lagi | Respawn ke checkpoint (konfirmasi 2,5 detik) |
 | F2 lalu F2 lagi | Mulai ulang dan kosongkan progres (konfirmasi 2,5 detik) |
@@ -31,9 +37,18 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | Api | Proyektil lurus yang mengurangi 1 HP |
 | Es | Proyektil yang mengurangi HP sekaligus menumpuk frost. Musuh biasa membeku pada hit ke-1, ke-2, atau ke-3 sesuai undian saat muncul. Mini-boss butuh empat hit Es dan boss utama butuh lima. |
 | Angin | Dorongan ke atas satu kali sampai mendarat dan tembakan yang berputar antara Hembusan, Pusaran, dan Bilah. |
+| Cahaya | **J**: solar beam lurus sejauh 720 px. **C**: hujan void di area depan. **M1**: tombak bercahaya (3 damage). Rider memegang tombak selama elemen ini aktif. |
+| Naga | Semburan naga: kerucut api ke depan, 3 kali damage dalam satu cast, menembus beberapa musuh. Ultimate **K** (2 stack) berubah menjadi Naga Besar selama 5 detik; klik kiri untuk cakar. Tekan **V** untuk memanggil dua naga yang menjepit musuh terdekat (masing-masing 5 damage, cooldown 60 detik). |
+| Portal | Membuka empat portal di atas musuh terdekat (auto-aim, tanpa perlu menghadap), lalu hujan pedang yang terus membidik target bergerak. Ultimate **K** membawa musuh di sekitar ke alam lain. |
 
 
 Hembusan mendorong target. Pusaran memperlambat target. Bilah lebih cepat dan dapat menembus satu target untuk mengenai target kedua. Angin tetap bisa ditembakkan saat dorongan ke atas sudah terpakai, sesuai cooldown.
+
+Skill **G** (hanya saat elemen Portal dipilih dengan U) memanggil **Rubah Api Biru** selama 9 detik: empat api biru mengambang di belakang pemain dan menembakkan bola api biru ke musuh terdekat secara otomatis. Cooldown 15 detik dan ikut hilang bila kostum pecah.
+
+Skill **C** (hanya saat elemen Portal dipilih dengan U) membuat Rider menghilang selama 4 detik: sprite memudar dan semua serangan diabaikan, dengan cooldown 10 detik.
+
+Setiap musuh yang dikalahkan memberi **1 stack Portal** (boss 2). Tekan **K** dengan 5 stack untuk ultimate: musuh biasa di sekitar langsung dibawa ke alam lain, sedangkan boss menerima 6 damage dan terhenti sejenak. Stack **Portal** dan **Naga** dipisah: membunuh musuh saat elemen Portal aktif menambah stack Portal, saat elemen Naga aktif menambah stack Naga (elemen lain tidak menambah). Maksimal 99 per pool, ditampilkan di HUD sebagai `P x/20 · N x/2`. Stack tidak hilang saat kostum pecah. Dengan **20 stack**, tekan **F** untuk melepas **Void**: lubang hitam besar menyedot semua musuh biasa dalam radius 1100 px, sedangkan boss menerima 20 damage dan terhenti 1,5 detik.
 
 Musuh bertanda **Lemah** menerima 2 damage dari elemen yang ditunjukkan. **Tahan** menunjukkan elemen yang ditolak. **Wajib** berarti hanya elemen yang ditunjukkan bisa mengurangi HP. Musuh tanpa tanda memakai damage biasa. Tembakan Es yang menghabiskan HP langsung mengalahkan musuh meski hit itu juga mencapai ambang beku.
 
@@ -52,7 +67,11 @@ Smoke test memakai file penyimpanan terpisah. Uji mencakup gerak, tangga, koleks
 
 ## Nyawa dan koleksi
 
-Tiga hati dasar masing-masing terdiri dari dua bagian. Setelah kelima bagian kostum dirakit, Rider mendapat lima poin pelindung kardus. Satu hit menghabiskan satu pelindung, lalu setiap hit setelah pelindung habis mengurangi setengah hati. Checkpoint baru, respawn lewat R atau saat nyawa habis, dan pergantian level memulihkan nyawa dan pelindung. Mengganti elemen tidak memulihkan pelindung.
+Tiga hati dasar masing-masing terdiri dari dua bagian. Setelah kelima bagian kostum dirakit, Rider mendapat lima poin pelindung kardus. Satu hit menghabiskan satu pelindung, lalu setiap hit setelah pelindung habis mengurangi setengah hati. Checkpoint baru dan respawn lewat R atau saat nyawa habis memulihkan nyawa dan pelindung. Pergantian level **tidak** memulihkannya — nyawa dan pelindung terbawa ke level berikutnya. Mengganti elemen tidak memulihkan pelindung.
+
+Jika pelindung terakhir habis, **kostum pecah**: semua bagian hilang dan Rider kembali tanpa senjata. Selama tanpa kostum, jurus tidak bisa dipakai. Bagian pengganti muncul acak di sekitar pemain setiap ±5 detik (maksimal tiga sekaligus) sampai lengkap, lalu kostum pulih otomatis dengan pelindung penuh. Kemunculan bagian berhenti saat boss aktif di arena. Tanpa kostum, satu-satunya serangan adalah **menginjak kepala musuh** — berlaku untuk musuh biasa maupun boss.
+
+Musuh yang butuh lebih dari satu serangan (termasuk mini-boss) kadang menjatuhkan item: **hati** atau **tembakan ganda sementara**. Hati menambah setengah nyawa; jika nyawa penuh, satu nyawa setara dua pelindung sehingga pelindung bertambah 2 (bila kostum ada). Setiap bos menjatuhkan **item langka**: +1 nyawa maksimal (3 → 4 → …) atau tembakan ganda permanen. Hadiah langka hilang saat kostum pecah dan kembali normal setelah kostum dirakit ulang.
 
 Lima ikon kecil menunjukkan dua tangan, dua kaki, dan helm. Ikon redup berarti bagian belum dikumpulkan. Ikon serupa di dunia membantu mengenali bagian yang sedang diambil.
 
@@ -98,7 +117,15 @@ Uji kampanye memuat 100 level, memakai input untuk menyeberang dan memanjat, men
 
 ```bash
 godot --headless --path . --script res://tests/campaign_smoke.gd
+godot --headless --path . --script res://tests/recovery_smoke.gd
+godot --headless --path . --script res://tests/loot_smoke.gd
+godot --headless --path . --script res://tests/portal_smoke.gd
+godot --headless --path . --script res://tests/blue_fox_smoke.gd
+godot --headless --path . --script res://tests/dragon_smoke.gd
+godot --headless --path . --script res://tests/light_smoke.gd
 ```
+
+Uji pemulihan memastikan lima hit menghancurkan kostum, bagian pengganti muncul, set lengkap memulihkan kostum, dan stomp tetap melukai boss tanpa jurus. Uji loot memastikan konversi hati ke pelindung, hadiah langka/reset, tembakan ganda, dan nyawa terbawa antar level.
 
 Uji pertarungan elemen, proyektil Angin, dan lawan bertanda:
 
@@ -111,3 +138,14 @@ Uji khusus arena, bidikan, fase, dan perlindungan platform:
 ```bash
 godot --headless --path . --script res://tests/boss_combat_smoke.gd
 ```
+
+
+## Build Web (Android)
+
+Template ekspor Godot 4.7.2 sudah dipasang di `~/.local/share/godot/export_templates/4.7.2.stable`.
+
+```bash
+godot --headless --path . --export-release "Web" build/web/index.html
+```
+
+Unggah **isi** `build/web/` ke folder statis di host mana pun, lalu buka di Chrome Android dalam mode lanskap. Kontrol sentuh (D-pad, Jump, dan tombol skill E/J/K/U/C/F/G/V/M1/R) otomatis muncul pada build web. Tidak perlu header COOP/COEP karena build memakai template tanpa thread.

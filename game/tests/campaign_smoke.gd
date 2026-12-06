@@ -13,6 +13,12 @@ func _initialize() -> void:
 func _run() -> void:
 	game = root.get_node("Game")
 	game.save_path = "user://campaign_smoke_%d.json" % OS.get_process_id()
+	game.permanent_double = false
+	game.double_timer = 0.0
+	game.max_hearts = 3
+	game.portal_stacks = 0
+	game.dragon_stacks = 0
+	game.element = game.Suit.FIRE
 	game.collected_shards.assign(game.Suit.PART_IDS.keys())
 	game.suit_ready = true
 	game.reset_health()
@@ -145,8 +151,17 @@ func _verify_hud_and_health(hud: Node, player: CharacterBody2D) -> void:
 		game.half_hearts == 5 and hud.vitals_icons.half_hearts == 5)
 	game.cycle_element()
 	_check("switching element does not refill armor", game.armor == 0)
+	_check("empty armor shatters the suit", not game.suit_ready and game.recovery_mode)
+	# The rest of the campaign test needs the suit back.
+	game.collected_shards.assign(game.Suit.PART_IDS.keys())
+	game.shards = game.Suit.PART_IDS.size()
+	game.suit_ready = true
+	game.recovery_mode = false
+	game.armor = game.MAX_ARMOR
+	game.suit_changed.emit()
 	game.element = game.Suit.FIRE
 	game.reset_health()
+	game.vitals_changed.emit(game.half_hearts, game.armor)
 	player.hurt_timer = 0.0
 	player.velocity = Vector2.ZERO
 	player.invulnerable = 0.0

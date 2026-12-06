@@ -19,7 +19,7 @@ func _draw() -> void:
 			PartIcon.paint(self, slot, offset + Vector2(12.5, 13.5), Color("#f4c581") if owned else Color("#887577"))
 		return
 
-	for i in Game.MAX_HEARTS:
+	for i in Game.max_hearts:
 		var full := Rect2(i * 35, 0, 32, 28)
 		var amount := clampi(half_hearts - 2 * i, 0, 2)
 		draw_texture_rect(HEART, full, false, Color("#584651") if amount < 2 else Color.WHITE)
