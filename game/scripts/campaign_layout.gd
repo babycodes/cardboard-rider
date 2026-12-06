@@ -123,7 +123,13 @@ static func build(level: int) -> Dictionary:
 			elif level == 21 and section == 2:
 				kind = "dart"
 			var offset: float = FLIGHT_OFFSETS.get(kind, 110.0 if is_airborne(kind) else 0.0)
-			enemies.append(_enemy(kind, x + width * 0.66, top - offset, 105.0))
+			var encounter := _enemy(kind, x + width * 0.66, top - offset, 105.0)
+			if level >= 7 and section == 2 and level % 5 != 1:
+				var weak := level % 3
+				encounter["weak"] = weak
+				encounter["locked"] = level % 4 == 3
+				encounter["blocked"] = (0b111 ^ (1 << weak)) if encounter.locked else (1 << ((weak + 1) % 3))
+			enemies.append(encounter)
 		if section == steps.size() / 2:
 			checkpoint = Vector2(x + 120, top)
 		x += width

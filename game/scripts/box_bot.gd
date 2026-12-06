@@ -1,7 +1,7 @@
 extends CharacterBody2D
 ## Patrolling cardboard robot. Jump on it to flatten it; touching it hurts.
 
-const Suit := preload("res://scripts/cardboard_suit.gd")
+const Status := preload("res://scripts/element_status.gd")
 
 const GRAVITY := 1500.0
 const SPEED := 95.0
@@ -21,13 +21,14 @@ const FRAMES := {
 
 var direction := -1.0
 var defeated := false
-var frozen := 0.0
+var status := Status.new()
 var health := MAX_HEALTH
 var hit_flash := 0.0
 
 
 func _ready() -> void:
 	add_to_group("enemy")
+	status.configure(false)
 	sprite.sprite_frames = _build_frames()
 	sprite.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
 	sprite.position = Vector2(0, -218.0 * SPRITE_SCALE)
@@ -53,12 +54,13 @@ func _build_frames() -> SpriteFrames:
 func _physics_process(delta: float) -> void:
 	if defeated:
 		return
-	frozen = maxf(0.0, frozen - delta)
+	status.tick(delta)
 	hit_flash = maxf(0.0, hit_flash - delta)
-	sprite.modulate = Color("#81e4ff") if frozen > 0.0 else (Color("#ffbdb2") if hit_flash > 0.0 else Color.WHITE)
-	sprite.speed_scale = 0.0 if frozen > 0.0 else 1.0
+	sprite.modulate = Color("#81e4ff") if status.frozen > 0.0 else (Color("#cde8f6") if status.frost > 0 else (Color("#ffbdb2") if hit_flash > 0.0 else Color.WHITE))
+	sprite.speed_scale = 0.0 if status.frozen > 0.0 else 1.0
 	velocity.y = minf(velocity.y + GRAVITY * delta, 950.0)
-	velocity.x = 0.0 if frozen > 0.0 else direction * SPEED
+	var patrol := 0.0 if status.frozen > 0.0 else direction * SPEED * (.45 if status.slow > 0.0 else 1.0)
+	velocity.x = patrol + status.push
 
 	if global_position.x <= patrol_left:
 		direction = 1.0
@@ -67,6 +69,7 @@ func _physics_process(delta: float) -> void:
 
 	sprite.flip_h = direction < 0.0
 	move_and_slide()
+	queue_redraw()
 
 
 func _on_hitbox_body_entered(body: Node2D) -> void:
@@ -75,17 +78,17 @@ func _on_hitbox_body_entered(body: Node2D) -> void:
 	var from_above: bool = body.global_position.y < global_position.y - 40.0 and body.velocity.y > 80.0
 	if from_above:
 		_defeat(body)
-	elif frozen <= 0.0:
+	elif status.frozen <= 0.0:
 		body.take_damage(global_position)
 
 
-func take_element_hit(element: int) -> void:
-	if defeated or element not in [Suit.FIRE, Suit.ICE]:
+func take_element_hit(element: int, wind := Status.Wind.GUST, travel_direction := 1) -> void:
+	if defeated:
 		return
-	if element == Suit.ICE:
-		frozen = 2.2
-		Game.message_requested.emit("Box Bot membeku!")
-	health -= 1
+	var damage := status.strike(element, wind, travel_direction)
+	if damage <= 0:
+		return
+	health = maxi(0, health - damage)
 	hit_flash = .15
 	queue_redraw()
 	if health == 0:
@@ -101,7 +104,7 @@ func _draw() -> void:
 		var pip := Vector2((i - (MAX_HEALTH - 1) * .5) * 11.0, -173.0)
 		draw_circle(pip, 5.0, Color("#473344"), true, -1, true)
 		draw_circle(pip, 3.4, Color("#f9d68d") if i < health else Color("#7a6878"), true, -1, true)
-
+	status.paint_marks(self, -186.0)
 
 func _defeat(player: Node2D) -> void:
 	defeated = true

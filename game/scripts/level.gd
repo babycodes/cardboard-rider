@@ -86,9 +86,16 @@ func _build_campaign() -> void:
 	soil = Color(Campaign.AREAS[field][4])
 	var backdrop := CanvasLayer.new()
 	backdrop.layer = -15
-	var sky := ColorRect.new()
+	var sky := TextureRect.new()
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	sky.color = Color(Campaign.AREAS[field][1])
+	sky.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var base := Color(Campaign.AREAS[field][1])
+	var gradient := Gradient.new()
+	gradient.colors = PackedColorArray([base.darkened(.15 + (Game.level_number % 4) * .035), base.lightened(.27)])
+	var tint := GradientTexture2D.new()
+	tint.gradient = gradient
+	tint.fill_to = Vector2(0, 1)
+	sky.texture = tint
 	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	backdrop.add_child(sky)
 	add_child(backdrop)
@@ -96,11 +103,12 @@ func _build_campaign() -> void:
 	scenery.biome = field
 	scenery.width = world_right
 	scenery.z_index = -2
-	add_child(scenery)
+	scenery.level_seed = Game.level_number
 
 	for segment: Rect2 in route.ground:
 		world_top = mini(world_top, floori(segment.position.y - 455.0))
 	scenery.camera_top = world_top
+	add_child(scenery)
 	_build_ground(route.ground)
 	_build_platforms([], route.platforms)
 	for ladder: Vector3 in route.ladders:
@@ -112,6 +120,9 @@ func _build_campaign() -> void:
 		enemy.kind = entry.kind
 		enemy.position = entry.position
 		enemy.roam = entry.roam
+		enemy.status.weak_to = entry.get("weak", -1)
+		enemy.status.blocked = entry.get("blocked", 0)
+		enemy.status.locked = entry.get("locked", false)
 		if enemy.kind == Campaign.boss_kind(Game.level_number):
 			if Game.campaign_finished:
 				enemy.free()
@@ -230,28 +241,30 @@ func _run_smoke_test() -> void:
 		failures += 1
 	await _wait_frames(40)
 
+	bot.status.frost_limit = 1
 	await _press("cycle_element")
 	if not _check("ice selection", Game.element == Game.Suit.ICE):
 		failures += 1
 	player.facing = 1
 	await _press("element_power")
 	await _wait_frames(34)
-	if not _check("first projectile damages and freezes Box Bot", is_instance_valid(bot) and bot.health == 1 and bot.frozen > 0.0):
+	if not _check("first projectile damages and freezes Box Bot", is_instance_valid(bot) and bot.health == 1 and bot.status.frozen > 0.0):
 		failures += 1
 	await _wait_frames(10)
+	await _press("cycle_element")
+	await _press("cycle_element")
+	await _press("element_power")
+	await _wait_frames(34)
+	if not _check("second projectile defeats Box Bot", Game.element == Game.Suit.FIRE and (not is_instance_valid(bot) or bot.defeated)):
+		failures += 1
 
+	await _press("cycle_element")
 	await _press("cycle_element")
 	await _press("element_power")
 	var wind_worked: bool = Game.element == Game.Suit.WIND and player.velocity.y < -400.0
 	if not _check("wind boosts player and cannot repeat immediately", wind_worked and not player.try_power()):
 		failures += 1
 	await _wait_frames(67)
-
-	await _press("cycle_element")
-	await _press("element_power")
-	await _wait_frames(35)
-	if not _check("second projectile defeats Box Bot", Game.element == Game.Suit.FIRE and (not is_instance_valid(bot) or bot.defeated)):
-		failures += 1
 
 	Game.suit_ready = false
 	Game.collected_shards.clear()

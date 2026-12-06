@@ -257,11 +257,28 @@ func _challenge(map: Node, player: CharacterBody2D, level: int) -> void:
 	_check("cast at boss %d" % level, player.try_power())
 	await _frames(18)
 	_check("real projectile hits boss %d" % level, boss.health == before - 1)
+	if level == 10:
+		await _test_boss_frost(player, boss)
 	while boss.health > 0:
 		boss.invulnerability = 0.0
 		boss.take_element_hit(game.Suit.FIRE)
 	await _frames(3)
 	_check("defeated boss %d opens exit" % level, map.exit_lock_reason().is_empty())
+
+
+func _test_boss_frost(player: CharacterBody2D, boss: CharacterBody2D) -> void:
+	var first_hp: int = boss.health
+	boss.pause = 6.0
+	game.element = game.Suit.ICE
+	for stack in range(1, boss.status.frost_limit + 1):
+		player.global_position = boss.global_position + Vector2(-145, 50.0 - boss.size.y * .5)
+		player.velocity = Vector2.ZERO
+		player.power_cooldown = 0.0
+		_check("boss ice projectile %d cast" % stack, player.try_power())
+		await _frames(21)
+		_check("boss ice projectile %d damages and adds frost" % stack, boss.health == first_hp - stack and boss.status.frost == stack)
+		_check("boss freeze threshold at hit %d" % stack, (boss.status.frozen > 0.0) == (stack == boss.status.frost_limit))
+	game.element = game.Suit.FIRE
 
 
 func _feet() -> void:

@@ -5,7 +5,7 @@ signal health_changed(current: int, maximum: int)
 
 const Layout := preload("res://scripts/campaign_layout.gd")
 const Shot := preload("res://scripts/campaign_hazard.gd")
-const Suit := preload("res://scripts/cardboard_suit.gd")
+const Status := preload("res://scripts/element_status.gd")
 const SPECS := {
 	"sprout": ["Pot Bot", Color("#88ae6e"), Vector2(61, 54), 2, 62.0],
 	"beetle": ["Kumbang Lipat", Color("#aa6a58"), Vector2(92, 55), 3, 116.0],
@@ -18,6 +18,7 @@ const INK := Color("#473344")
 
 var kind := "sprout"
 var roam := 150.0
+var status := Status.new()
 var home := Vector2.ZERO
 var player: CharacterBody2D
 var hitbox: Area2D
@@ -65,6 +66,7 @@ func _ready() -> void:
 		maximum = spec[3]
 		stride_speed = spec[4]
 	health = maximum
+	status.configure(boss, outpost)
 	home = global_position
 	add_to_group("enemy")
 	var center := Vector2(0, -size.y * .5)
@@ -90,18 +92,25 @@ func _physics_process(delta: float) -> void:
 	age += delta
 	invulnerability = maxf(invulnerability - delta, 0.0)
 	pause = maxf(pause - delta, 0.0)
+	status.tick(delta)
 	var active := is_instance_valid(player) and absf(player.global_position.x - global_position.x) < 700.0
-	if (boss or mini_boss) and active and pause <= 0.0:
+	if (boss or mini_boss) and active and not _immobile():
 		_update_attack(delta)
 	_move(delta, active)
 	if is_instance_valid(player) and hitbox.overlaps_body(player):
 		var player_on_top := player.global_position.y < global_position.y - size.y + 12.0
 		if player_on_top and player.velocity.y > 45.0:
-			if _hit(1):
+			if not status.locked and _hit(1):
 				player.bounce()
-		elif not player_on_top and pause <= 0.0:
+			elif status.locked:
+				player.bounce()
+		elif not player_on_top and not _immobile():
 			player.take_damage(global_position)
 	queue_redraw()
+
+
+func _immobile() -> bool:
+	return pause > 0.0 or status.frozen > 0.0
 
 
 func _move(delta: float, active: bool) -> void:
@@ -112,13 +121,16 @@ func _move(delta: float, active: bool) -> void:
 		speed *= 1.35
 	elif kind == "dart":
 		speed *= 1.0 + 0.38 * sin(age * 4.7)
-	velocity.x = direction * speed if active and pause <= 0.0 and warning <= 0.0 else 0.0
+	if status.slow > 0.0:
+		speed *= .45
+	var patrol_speed := direction * speed if active and not _immobile() and warning <= 0.0 else 0.0
+	velocity.x = patrol_speed + status.push
 	if airborne:
 		var hover := sin(age * (1.2 if boss else 3.0)) * (33.0 if boss else 26.0)
-		velocity.y = (home.y + hover - global_position.y) * 5.0 if pause <= 0.0 else 0.0
+		velocity.y = (home.y + hover - global_position.y) * 5.0 if not _immobile() else 0.0
 	else:
 		velocity.y = minf(velocity.y + 1500.0 * delta, 900)
-		if kind == "hopper" and active and pause <= 0.0:
+		if kind == "hopper" and active and not _immobile():
 			hop_time -= delta
 			if hop_time <= 0.0 and is_on_floor():
 				velocity.y = -390.0
@@ -179,11 +191,13 @@ func _spawn_shot(speed: Vector2, offset: Vector2) -> void:
 	shot.global_position = global_position + offset
 
 
-func take_element_hit(element: int) -> void:
-	if element == Suit.ICE and health > 0:
-		pause = 0.52 if boss else 2.2
-	if element == Suit.FIRE or (element == Suit.ICE and not boss):
-		_hit(1)
+func take_element_hit(element: int, wind := Status.Wind.GUST, travel_direction := 1) -> void:
+	if health <= 0 or invulnerability > 0.0:
+		return
+	var damage := status.strike(element, wind, travel_direction)
+	if damage > 0:
+		_hit(damage)
+	queue_redraw()
 
 
 func _hit(amount: int) -> bool:
@@ -201,8 +215,11 @@ func _hit(amount: int) -> bool:
 
 func _draw() -> void:
 	var paint := base_paint
-	if pause > 0.0:
-		paint = paint.lerp(Color("#b3ecff"), 0.7)
+	if status.frost > 0:
+		var coat := 0.8 if status.frozen > 0.0 else (float(status.frost) / status.frost_limit) * .64
+		paint = paint.lerp(Color("#b3ecff"), coat)
+	if status.slow > 0.0:
+		draw_arc(Vector2(0, -size.y * .44), size.x * .55, age * 6.0, age * 6.0 + 2.8, 17, Color("#c7e4ad"), 2.6, true)
 	if invulnerability > 0.0 or warning > 0.0:
 		paint = paint.lerp(Color("#ffdeb4"), 0.42 if invulnerability > 0.0 else 0.32 + 0.18 * sin(age * 38.0))
 	var w := size.x * .46
@@ -217,7 +234,7 @@ func _draw() -> void:
 		for i in maximum:
 			var pip := Vector2((i - (maximum - 1) * .5) * 11.0, -h - 12.0)
 			_disc(pip, 3.8, Color("#f9d68d") if i < health else Color("#7a6878"))
-
+	status.paint_marks(self, -h - 24.0)
 
 func _draw_creature(paint: Color, leg: float) -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2(direction, 1))

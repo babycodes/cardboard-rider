@@ -29,8 +29,13 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | Elemen | Efek |
 |---|---|
 | Api | Proyektil lurus yang mengurangi 1 HP |
-| Es | Proyektil yang membekukan musuh biasa selama 2,2 detik dan mengurangi 1 HP. Boss utama hanya terhambat sebentar. |
-| Angin | Dorongan ke atas yang dapat dipakai satu kali sampai mendarat |
+| Es | Proyektil yang mengurangi HP sekaligus menumpuk frost. Musuh biasa membeku pada hit ke-1, ke-2, atau ke-3 sesuai undian saat muncul. Mini-boss butuh empat hit Es dan boss utama butuh lima. |
+| Angin | Dorongan ke atas satu kali sampai mendarat dan tembakan yang berputar antara Hembusan, Pusaran, dan Bilah. |
+
+
+Hembusan mendorong target. Pusaran memperlambat target. Bilah lebih cepat dan dapat menembus satu target untuk mengenai target kedua. Angin tetap bisa ditembakkan saat dorongan ke atas sudah terpakai, sesuai cooldown.
+
+Musuh bertanda **Lemah** menerima 2 damage dari elemen yang ditunjukkan. **Tahan** menunjukkan elemen yang ditolak. **Wajib** berarti hanya elemen yang ditunjukkan bisa mengurangi HP. Musuh tanpa tanda memakai damage biasa. Tembakan Es yang menghabiskan HP langsung mengalahkan musuh meski hit itu juga mencapai ambang beku.
 
 Checkpoint aktif saat pemain melewati kolom di atas bendera, tidak harus menyentuhnya. Progres tersimpan di `user://save_kardus.json`. Simpanan lama tetap memakai ID untuk keempat potongan awal dan posisi checkpoint yang sama. Upgrade lama berdasarkan hitungan serpihan tidak mengaktifkan jurus secara otomatis.
 
@@ -66,7 +71,7 @@ Lima ikon kecil menunjukkan dua tangan, dua kaki, dan helm. Ikon redup berarti b
 | 81–90 | Benteng Lipatan | Ksatria Benteng, darat |
 | 91–100 | Puncak Imajinasi | Burung Hantu Imajinasi, udara |
 
-Level 2–100 memakai tata letak deterministik. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Setiap level kelipatan lima berujung pada boss. Level 5, 15, 25, dan seterusnya punya rute lebih panjang, checkpoint, dan mini-boss di ujungnya. Boss utama tetap di level 10, 20, sampai 100. Semua boss mengunci pintu sampai kalah. Versi kecil tiap boss dari level 5 sampai 95 muncul di level berikutnya sebagai musuh biasa.
+Level 2–100 memakai tata letak deterministik. Bentuk rumah, pohon, reruntuhan, pulau, dan tebing di latar juga diacak berdasarkan nomor level. Awan dan potongan kertas bergerak di kejauhan. Rute reguler punya undakan, lembah, atau tebing. Di tebing, dekati tangga dari tepian dan tahan **W** atau **↑** sampai kaki berada di atas bibir teras. Lepas tombol naik, lalu lompat ke kanan. Tekan **E** setelah melewati pintu untuk lanjut. Setiap level kelipatan lima berujung pada boss. Level 5, 15, 25, dan seterusnya punya rute lebih panjang, checkpoint, dan mini-boss di ujungnya. Boss utama tetap di level 10, 20, sampai 100. Semua boss mengunci pintu sampai kalah. Versi kecil tiap boss dari level 5 sampai 95 muncul di level berikutnya sebagai musuh biasa.
 
 Musuh biasa tumbang setelah **2–3 proyektil yang mengenai target**. Titik di atas kepala menunjukkan sisa nyawa. Penjaga Perisai, Kumbang Lipat, dan versi mini perlu tiga tembakan. Box Bot, Pot Bot, Kelinci Pegas, Pari Layang, dan Kometa Kertas perlu dua.
 
@@ -83,4 +88,10 @@ Uji kampanye memuat 100 level, memakai input untuk menyeberang dan memanjat, men
 
 ```bash
 godot --headless --path . --script res://tests/campaign_smoke.gd
+```
+
+Uji pertarungan elemen, proyektil Angin, dan lawan bertanda:
+
+```bash
+godot --headless --path . --script res://tests/element_smoke.gd
 ```

@@ -15,6 +15,7 @@ const CROUCH_HEIGHT := 58.0
 const CROUCH_SPEED := 112.0
 
 const Suit := preload("res://scripts/cardboard_suit.gd")
+const ElementStatus := preload("res://scripts/element_status.gd")
 const ElementEffect := preload("res://scripts/element_effect.gd")
 
 @onready var sprite: Node2D = $Sprite
@@ -33,6 +34,7 @@ var ladder_contacts: Array[Area2D] = []
 var power_cooldown := 0.0
 var cast_timer := 0.0
 var wind_used := false
+var next_wind: int = ElementStatus.Wind.GUST
 var crouched := false
 var standing_shape: RectangleShape2D
 var crouching_shape: RectangleShape2D
@@ -230,9 +232,7 @@ func _climb(delta: float) -> void:
 func try_power() -> bool:
 	if not Game.suit_ready or Game.level_finished or power_cooldown > 0.0 or state == State.CLIMBING or hurt_timer > 0.0 or unlock_timer > 0.0:
 		return false
-	if Game.element == Suit.WIND:
-		if wind_used:
-			return false
+	if Game.element == Suit.WIND and not wind_used and not crouched:
 		wind_used = true
 		velocity.y = -705.0
 		coyote = 0.0
@@ -242,13 +242,16 @@ func try_power() -> bool:
 		Sfx.play("jump", -7.0)
 	else:
 		Sfx.play("collect", -13.0)
+
 	var effect := ElementEffect.new()
 	effect.element = Game.element
 	effect.direction = facing
 	effect.shooter = self
-	effect.duration = 0.38 if Game.element == Suit.WIND else 0.77
+	if Game.element == Suit.WIND:
+		effect.wind = next_wind
+		next_wind = (next_wind + 1) % ElementStatus.Wind.size()
 	get_parent().add_child(effect)
-	effect.global_position = global_position + (Vector2(0, -10) if Game.element == Suit.WIND else Vector2(facing * 27, -33 if crouched else -50))
+	effect.global_position = global_position + Vector2(facing * 27, -33 if crouched else -50)
 	power_cooldown = 0.44 if Game.element == Suit.FIRE else 0.65
 	cast_timer = 0.19
 	return true
