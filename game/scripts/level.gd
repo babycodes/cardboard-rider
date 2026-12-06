@@ -169,9 +169,23 @@ func _run_smoke_test() -> void:
 	if not _check("save restores parts and activated suit", Game.suit_ready and Game.part_count() == 5):
 		failures += 1
 
-	player.global_position = Vector2(2380, 640)
+	# The checkpoint must trigger when flying above the flag, not only on touch.
+	Game.checkpoint_pos = Vector2(220, 640)
+	player.global_position = Vector2(2380, 300)
 	await _wait_frames(8)
-	if not _check("checkpoint", Game.checkpoint_pos.distance_to(Vector2(2380, 640)) < 4.0):
+	if not _check("checkpoint triggers above the flag", Game.checkpoint_pos.distance_to(Vector2(2380, 640)) < 4.0):
+		failures += 1
+
+	# Respawn needs a confirmation press.
+	player.global_position = Vector2(2600, 640)
+	await _wait_frames(4)
+	Game._request_confirm("respawn")
+	await _wait_frames(3)
+	if not _check("respawn waits for confirmation", absf(player.global_position.x - 2600.0) < 12.0):
+		failures += 1
+	Game._request_confirm("respawn")
+	await _wait_frames(3)
+	if not _check("respawn confirmed returns to checkpoint", player.global_position.distance_to(Game.checkpoint_pos) < 6.0):
 		failures += 1
 
 	player.global_position = Vector2(3650, 640)

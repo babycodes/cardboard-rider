@@ -21,7 +21,7 @@ func _process(_delta: float) -> void:
 	if player_inside == null:
 		return
 	if Game.suit_ready:
-		_show_prompt("X jurus · Q ganti elemen")
+		_show_prompt("J jurus · U ganti elemen")
 	elif Game.part_count() == 5:
 		_show_prompt("[E] Aktifkan kostum")
 	else:

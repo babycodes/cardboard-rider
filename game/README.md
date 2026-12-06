@@ -12,10 +12,10 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | Space atau Z | Lompat. Tahan untuk melompat lebih tinggi |
 | W/S atau ↑/↓ | Panjat tangga |
 | E | Aktifkan kostum di meja rakit |
-| X | Gunakan jurus |
-| Q | Ganti elemen |
-| R | Respawn ke checkpoint |
-| F2 | Mulai ulang dan kosongkan progres |
+| J | Gunakan jurus |
+| U | Ganti elemen |
+| R lalu R lagi | Respawn ke checkpoint (konfirmasi 2,5 detik) |
+| F2 lalu F2 lagi | Mulai ulang dan kosongkan progres (konfirmasi 2,5 detik) |
 | F11 | Fullscreen |
 
 ## Rute dan jurus
@@ -31,7 +31,7 @@ Dari folder `game/`, jalankan `godot --path .`. Game juga bisa dibuka dari `proj
 | Es | Proyektil yang membekukan Box Bot selama 2,2 detik |
 | Angin | Dorongan ke atas yang dapat dipakai satu kali sampai mendarat |
 
-Progres tersimpan di `user://save_kardus.json`. Simpanan lama tetap memakai ID untuk keempat potongan awal dan posisi checkpoint yang sama. Upgrade lama berdasarkan hitungan serpihan tidak mengaktifkan jurus secara otomatis.
+Checkpoint aktif saat pemain melewati kolom di atas bendera, tidak harus menyentuhnya. Progres tersimpan di `user://save_kardus.json`. Simpanan lama tetap memakai ID untuk keempat potongan awal dan posisi checkpoint yang sama. Upgrade lama berdasarkan hitungan serpihan tidak mengaktifkan jurus secara otomatis.
 
 ## Edit karakter dan uji
 

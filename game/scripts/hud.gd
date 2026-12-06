@@ -10,6 +10,7 @@ var heart_icons: Array[TextureRect] = []
 var hint_label: Label
 var message_label: Label
 var prompt_label: Label
+var confirm_label: Label
 var complete_panel: Control
 var message_tween: Tween
 
@@ -20,6 +21,8 @@ func _ready() -> void:
 	Game.suit_changed.connect(_on_suit_changed)
 	Game.hearts_changed.connect(_on_hearts_changed)
 	Game.message_requested.connect(flash_message)
+	Game.confirm_requested.connect(show_confirm)
+	Game.confirm_cleared.connect(clear_confirm)
 	refresh()
 
 
@@ -65,7 +68,7 @@ func _build() -> void:
 		hearts_row.add_child(icon)
 		heart_icons.append(icon)
 
-	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · X jurus · Q ganti elemen · R respawn · F2 ulang", 17)
+	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · J jurus · U ganti elemen · R respawn · F2 ulang", 17)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -42
 	hint_label.offset_bottom = -12
@@ -80,6 +83,15 @@ func _build() -> void:
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_label.modulate = Color(1.0, 0.92, 0.6, 1.0)
 	root.add_child(prompt_label)
+
+	confirm_label = _label("", 20)
+	confirm_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	confirm_label.offset_top = -134
+	confirm_label.offset_bottom = -98
+	confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	confirm_label.modulate = Color(1.0, 0.72, 0.35, 1.0)
+	confirm_label.visible = false
+	root.add_child(confirm_label)
 
 	message_label = _label("", 28)
 	message_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -106,7 +118,7 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column2.add_child(title)
 
-	var sub := _label("Cardboard Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang", 24)
+	var sub := _label("Cardboard Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang (tekan 2×)", 24)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column2.add_child(sub)
 
@@ -162,7 +174,17 @@ func flash_message(text: String) -> void:
 	message_tween.tween_property(message_label, "modulate:a", 0.0, 0.6)
 
 
+func show_confirm(text: String) -> void:
+	confirm_label.text = text
+	confirm_label.visible = true
+
+
+func clear_confirm() -> void:
+	confirm_label.visible = false
+
+
 func show_complete() -> void:
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0
+	clear_confirm()

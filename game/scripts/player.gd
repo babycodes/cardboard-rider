@@ -35,7 +35,12 @@ var wind_used := false
 func _ready() -> void:
 	add_to_group("player")
 	Game.suit_changed.connect(_sync_visual)
+	Game.respawn_requested.connect(_on_respawn_requested)
 	_sync_visual()
+
+
+func _on_respawn_requested() -> void:
+	respawn(true)
 
 
 func _sync_visual() -> void:
@@ -82,9 +87,6 @@ func _physics_process(delta: float) -> void:
 		sprite.pose(delta, "idle", velocity, facing)
 		return
 
-	if Input.is_action_just_pressed("respawn"):
-		respawn(true)
-		return
 	if global_position.y > 880.0:
 		respawn(false)
 		return

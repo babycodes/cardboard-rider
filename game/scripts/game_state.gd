@@ -6,8 +6,12 @@ signal suit_changed
 signal hearts_changed(hearts: int)
 signal message_requested(text: String)
 signal checkpoint_activated(position: Vector2)
+signal respawn_requested
+signal confirm_requested(text: String)
+signal confirm_cleared
 
 const SAVE_PATH := "user://save_kardus.json"
+const CONFIRM_WINDOW_MS := 2500
 var shards := 0
 var collected_shards: Array[String] = []
 var suit_ready := false
@@ -18,6 +22,8 @@ var checkpoint_pos := Vector2(220, 640)
 var level_finished := false
 var spawn_pos := Vector2(220, 640)
 var save_path := SAVE_PATH
+var pending_confirm := ""
+var confirm_until := 0
 
 
 func _ready() -> void:
@@ -34,8 +40,8 @@ func _register_inputs() -> void:
 	_add_action("move_down", [KEY_S, KEY_DOWN])
 	_add_action("jump", [KEY_SPACE, KEY_Z])
 	_add_action("interact", [KEY_E, KEY_ENTER])
-	_add_action("element_power", [KEY_X])
-	_add_action("cycle_element", [KEY_Q])
+	_add_action("element_power", [KEY_J])
+	_add_action("cycle_element", [KEY_U])
 	_add_action("respawn", [KEY_R])
 	_add_action("restart_run", [KEY_F2])
 	_add_action("toggle_fullscreen", [KEY_F11])
@@ -57,8 +63,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		else:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if event.is_action_pressed("respawn"):
+		_request_confirm("respawn")
 	if event.is_action_pressed("restart_run"):
-		restart_run()
+		_request_confirm("restart")
+
+
+func _request_confirm(action: String) -> void:
+	if pending_confirm == action and Time.get_ticks_msec() <= confirm_until:
+		pending_confirm = ""
+		confirm_cleared.emit()
+		if action == "respawn":
+			message_requested.emit("Kembali ke checkpoint")
+			respawn_requested.emit()
+		else:
+			restart_run()
+		return
+	pending_confirm = action
+	confirm_until = Time.get_ticks_msec() + CONFIRM_WINDOW_MS
+	if action == "respawn":
+		confirm_requested.emit("Tekan R sekali lagi untuk respawn ke checkpoint")
+	else:
+		confirm_requested.emit("Tekan F2 sekali lagi untuk mulai ulang (progres dihapus)")
+
+
+func _process(_delta: float) -> void:
+	if pending_confirm != "" and Time.get_ticks_msec() > confirm_until:
+		pending_confirm = ""
+		confirm_cleared.emit()
 
 
 # ---------------------------------------------------------------------------
