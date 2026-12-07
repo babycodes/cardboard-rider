@@ -1,5 +1,5 @@
 extends CharacterBody2D
-## Kardus Rider controller: Grounded / Airborne / Climbing states.
+## Character movement and hand-off to the separately animated visual.
 
 enum State { GROUNDED, AIRBORNE, CLIMBING }
 
@@ -12,47 +12,10 @@ const JUMP_VELOCITY := -610.0
 const COYOTE_TIME := 0.12
 const JUMP_BUFFER := 0.12
 
-const SPRITE_SCALE := 0.55
-const SPRITE_FOOT_OFFSET := -218.0 * SPRITE_SCALE
+const Suit := preload("res://scripts/cardboard_suit.gd")
+const ElementEffect := preload("res://scripts/element_effect.gd")
 
-const ANIM_FRAMES := {
-	"idle": [1, 7, 13, 19, 25],
-	"walk": [1, 5, 9, 13, 17],
-	"run": [1, 3, 5, 7, 9, 11],
-	"jump": [1, 5, 9, 13, 17],
-	"land": [1, 4, 7, 10],
-	"climb": [1, 5, 9, 13, 17],
-	"unlock": [1, 7, 13, 19, 25],
-}
-const ANIM_ACTION := {
-	"idle": "Idle",
-	"walk": "Walk",
-	"run": "Run",
-	"jump": "Jump",
-	"land": "Land",
-	"climb": "Climb",
-	"unlock": "Unlock",
-}
-const ANIM_FPS := {
-	"idle": 6.0,
-	"walk": 10.0,
-	"run": 14.0,
-	"jump": 8.0,
-	"land": 10.0,
-	"climb": 8.0,
-	"unlock": 8.0,
-}
-const ANIM_LOOP := {
-	"idle": true,
-	"walk": true,
-	"run": true,
-	"jump": true,
-	"land": false,
-	"climb": true,
-	"unlock": false,
-}
-
-@onready var sprite: AnimatedSprite2D = $Sprite
+@onready var sprite: Node2D = $Sprite
 
 var state := State.GROUNDED
 var facing := 1
@@ -64,38 +27,25 @@ var invulnerable := 0.0
 var hurt_timer := 0.0
 var unlock_timer := 0.0
 var ladder_contacts: Array[Area2D] = []
-var current_stage := -1
+var power_cooldown := 0.0
+var cast_timer := 0.0
+var wind_used := false
 
 
 func _ready() -> void:
 	add_to_group("player")
-	Game.stage_changed.connect(_on_stage_changed)
-	current_stage = Game.armor_stage
-	sprite.sprite_frames = _build_frames(current_stage)
-	sprite.scale = Vector2(SPRITE_SCALE, SPRITE_SCALE)
-	sprite.position = Vector2(0, SPRITE_FOOT_OFFSET)
-	sprite.play("idle")
+	Game.suit_changed.connect(_sync_visual)
+	Game.respawn_requested.connect(_on_respawn_requested)
+	_sync_visual()
 
 
-func _build_frames(stage: int) -> SpriteFrames:
-	var frames := SpriteFrames.new()
-	frames.remove_animation("default")
-	for anim in ANIM_FRAMES:
-		frames.add_animation(anim)
-		frames.set_animation_loop(anim, ANIM_LOOP[anim])
-		frames.set_animation_speed(anim, ANIM_FPS[anim])
-		for frame_no in ANIM_FRAMES[anim]:
-			var path := "res://assets/sprites/rider/Kardus_Rider_S%d_%s_%03d.png" % [stage, ANIM_ACTION[anim], frame_no]
-			var tex: Texture2D = load(path)
-			if tex:
-				frames.add_frame(anim, tex)
-	return frames
+func _on_respawn_requested() -> void:
+	respawn(true)
 
 
-func _on_stage_changed(stage: int) -> void:
-	current_stage = stage
-	sprite.sprite_frames = _build_frames(stage)
-	sprite.play("idle")
+func _sync_visual() -> void:
+	sprite.parts = Game.part_mask()
+	sprite.tint = Suit.COLORS[Game.element] if Game.suit_ready else Color("#93b46d")
 
 
 func add_ladder(area: Area2D) -> void:
@@ -117,9 +67,8 @@ func bounce() -> void:
 
 
 func play_unlock() -> void:
-	unlock_timer = 1.3
+	unlock_timer = 0.55
 	velocity = Vector2.ZERO
-	_play("unlock")
 
 
 func _physics_process(delta: float) -> void:
@@ -127,17 +76,17 @@ func _physics_process(delta: float) -> void:
 	hurt_timer = maxf(0.0, hurt_timer - delta)
 	unlock_timer = maxf(0.0, unlock_timer - delta)
 	land_timer = maxf(0.0, land_timer - delta)
+	power_cooldown = maxf(0.0, power_cooldown - delta)
+	cast_timer = maxf(0.0, cast_timer - delta)
+	_blink()
 
 	if Game.level_finished:
 		velocity.x = move_toward(velocity.x, 0.0, 2000.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
-		_play("idle")
+		sprite.pose(delta, "idle", velocity, facing)
 		return
 
-	if Input.is_action_just_pressed("respawn"):
-		respawn(true)
-		return
 	if global_position.y > 880.0:
 		respawn(false)
 		return
@@ -146,7 +95,7 @@ func _physics_process(delta: float) -> void:
 		velocity.x = move_toward(velocity.x, 0.0, 900.0 * delta)
 		_apply_gravity(delta)
 		move_and_slide()
-		_update_animation()
+		_update_animation(delta)
 		return
 
 	if state == State.CLIMBING:
@@ -156,10 +105,16 @@ func _physics_process(delta: float) -> void:
 	var input_x := Input.get_axis("move_left", "move_right")
 	if absf(input_x) > 0.1:
 		facing = 1 if input_x > 0.0 else -1
-		sprite.flip_h = facing < 0
-	velocity.x = move_toward(velocity.x, input_x * RUN_SPEED, 2600.0 * delta)
+
+	var acceleration := 4400.0 if input_x * velocity.x < 0.0 else 3300.0
 	if is_zero_approx(input_x):
-		velocity.x = move_toward(velocity.x, 0.0, 3000.0 * delta)
+		acceleration = 3700.0 if is_on_floor() else 1050.0
+	velocity.x = move_toward(velocity.x, input_x * RUN_SPEED, acceleration * delta)
+
+	if Input.is_action_just_pressed("cycle_element"):
+		Game.cycle_element()
+	if Input.is_action_just_pressed("element_power"):
+		try_power()
 
 	# Enter ladders with up/down while touching one.
 	if not ladder_contacts.is_empty() and (Input.is_action_pressed("move_up") or Input.is_action_pressed("move_down")):
@@ -181,8 +136,9 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 
 	if is_on_floor():
+		wind_used = false
 		if was_airborne:
-			land_timer = 0.18
+			land_timer = 0.16
 			if absf(velocity.x) < RUN_SPEED * 0.8:
 				Sfx.play("land", -12.0)
 		state = State.GROUNDED
@@ -191,8 +147,7 @@ func _physics_process(delta: float) -> void:
 		state = State.AIRBORNE
 		was_airborne = true
 
-	_update_animation()
-	_blink()
+	_update_animation(delta)
 
 
 func _apply_gravity(delta: float) -> void:
@@ -232,30 +187,53 @@ func _climb(delta: float) -> void:
 		state = State.AIRBORNE
 		was_airborne = true
 
-	_update_animation()
-	if sprite.animation == "climb":
-		sprite.speed_scale = 1.0 if absf(y) > 0.1 else 0.0
+	_update_animation(delta)
 
 
-func _update_animation() -> void:
+func try_power() -> bool:
+	if not Game.suit_ready or Game.level_finished or power_cooldown > 0.0 or state == State.CLIMBING or hurt_timer > 0.0 or unlock_timer > 0.0:
+		return false
+	if Game.element == Suit.WIND:
+		if wind_used:
+			return false
+		wind_used = true
+		velocity.y = -705.0
+		coyote = 0.0
+		jump_buffer = 0.0
+		state = State.AIRBORNE
+		was_airborne = true
+		Sfx.play("jump", -7.0)
+	else:
+		Sfx.play("collect", -13.0)
+	var effect := ElementEffect.new()
+	effect.element = Game.element
+	effect.direction = facing
+	effect.shooter = self
+	effect.duration = 0.38 if Game.element == Suit.WIND else 0.77
+	get_parent().add_child(effect)
+	effect.global_position = global_position + (Vector2(0, -10) if Game.element == Suit.WIND else Vector2(facing * 27, -50))
+	power_cooldown = 0.44 if Game.element == Suit.FIRE else 0.65
+	cast_timer = 0.19
+	return true
+
+
+func _update_animation(delta: float) -> void:
 	var target := "idle"
 	if unlock_timer > 0.0:
 		target = "unlock"
+	elif hurt_timer > 0.0:
+		target = "hurt"
+	elif cast_timer > 0.0:
+		target = "cast"
 	elif state == State.CLIMBING:
 		target = "climb"
 	elif not is_on_floor():
 		target = "jump"
 	elif land_timer > 0.0:
 		target = "land"
-	elif absf(velocity.x) > 25.0:
+	elif absf(velocity.x) > 20.0:
 		target = "run"
-	_play(target)
-
-
-func _play(anim: String) -> void:
-	if sprite.animation != anim:
-		sprite.speed_scale = 1.0
-		sprite.play(anim)
+	sprite.pose(delta, target, velocity, facing)
 
 
 func _blink() -> void:
@@ -272,7 +250,6 @@ func take_damage(source_position: Vector2) -> void:
 	invulnerable = 1.2
 	hurt_timer = 0.3
 	facing = -1 if source_position.x > global_position.x else 1
-	sprite.flip_h = facing < 0
 	velocity = Vector2(facing * 260.0, -300.0)
 	Sfx.play("hit", -6.0)
 	Game.message_requested.emit("Aduh! Kardusnya penyok")
@@ -288,6 +265,12 @@ func respawn(reset_hearts: bool) -> void:
 	hurt_timer = 0.0
 	unlock_timer = 0.0
 	land_timer = 0.0
+	cast_timer = 0.0
+	power_cooldown = 0.0
+	wind_used = false
+	coyote = 0.0
+	jump_buffer = 0.0
+	ladder_contacts.clear()
 	invulnerable = 1.0
 	if reset_hearts:
 		Game.reset_hearts()

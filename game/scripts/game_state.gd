@@ -1,29 +1,35 @@
 extends Node
-## Global run state: shards, armor stage, hearts, checkpoint, save/load.
+const Suit := preload("res://scripts/cardboard_suit.gd")
 
 signal shards_changed(total: int)
-signal stage_changed(stage: int)
+signal suit_changed
 signal hearts_changed(hearts: int)
 signal message_requested(text: String)
 signal checkpoint_activated(position: Vector2)
+signal respawn_requested
+signal confirm_requested(text: String)
+signal confirm_cleared
 
 const SAVE_PATH := "user://save_kardus.json"
-const STAGE_NAMES := ["Anak biasa", "Pelindung", "Armor dada", "Helm", "Kostum lengkap"]
-const STAGE_THRESHOLDS := [0, 3, 6, 9, 12]
-const MAX_STAGE := 4
-
+const CONFIRM_WINDOW_MS := 2500
 var shards := 0
 var collected_shards: Array[String] = []
-var armor_stage := 0
+var suit_ready := false
+var element := Suit.FIRE
 var hearts := 3
 var max_hearts := 3
 var checkpoint_pos := Vector2(220, 640)
 var level_finished := false
 var spawn_pos := Vector2(220, 640)
+var save_path := SAVE_PATH
+var pending_confirm := ""
+var confirm_until := 0
 
 
 func _ready() -> void:
 	_register_inputs()
+	if OS.get_environment("KARDUS_TEST") == "1":
+		save_path = "user://cardboard_rider_smoke_%d.json" % OS.get_process_id()
 	load_game()
 
 
@@ -34,6 +40,8 @@ func _register_inputs() -> void:
 	_add_action("move_down", [KEY_S, KEY_DOWN])
 	_add_action("jump", [KEY_SPACE, KEY_Z])
 	_add_action("interact", [KEY_E, KEY_ENTER])
+	_add_action("element_power", [KEY_J])
+	_add_action("cycle_element", [KEY_U])
 	_add_action("respawn", [KEY_R])
 	_add_action("restart_run", [KEY_F2])
 	_add_action("toggle_fullscreen", [KEY_F11])
@@ -55,50 +63,84 @@ func _unhandled_input(event: InputEvent) -> void:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 		else:
 			DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if event.is_action_pressed("respawn"):
+		_request_confirm("respawn")
 	if event.is_action_pressed("restart_run"):
-		restart_run()
+		_request_confirm("restart")
+
+
+func _request_confirm(action: String) -> void:
+	if pending_confirm == action and Time.get_ticks_msec() <= confirm_until:
+		pending_confirm = ""
+		confirm_cleared.emit()
+		if action == "respawn":
+			message_requested.emit("Kembali ke checkpoint")
+			respawn_requested.emit()
+		else:
+			restart_run()
+		return
+	pending_confirm = action
+	confirm_until = Time.get_ticks_msec() + CONFIRM_WINDOW_MS
+	if action == "respawn":
+		confirm_requested.emit("Tekan R sekali lagi untuk respawn ke checkpoint")
+	else:
+		confirm_requested.emit("Tekan F2 sekali lagi untuk mulai ulang (progres dihapus)")
+
+
+func _process(_delta: float) -> void:
+	if pending_confirm != "" and Time.get_ticks_msec() > confirm_until:
+		pending_confirm = ""
+		confirm_cleared.emit()
 
 
 # ---------------------------------------------------------------------------
 # Progression
 # ---------------------------------------------------------------------------
-func collect_shard(id := "") -> void:
-	if id != "" and collected_shards.has(id):
-		return
-	if id != "":
-		collected_shards.append(id)
+func collect_shard(id: String) -> bool:
+	if collected_shards.has(id):
+		return false
+	collected_shards.append(id)
 	shards += 1
 	shards_changed.emit(shards)
-	message_requested.emit("Serpihan kardus: %d" % shards)
+	suit_changed.emit()
+	message_requested.emit("%s ditemukan" % Suit.PART_NAMES[Suit.PART_IDS[id]] if Suit.PART_IDS.has(id) else "Serpihan kardus ditemukan")
 	save_game()
+	return true
 
 
 func is_shard_collected(id: String) -> bool:
 	return collected_shards.has(id)
 
 
-func next_threshold() -> int:
-	if armor_stage >= MAX_STAGE:
-		return -1
-	return STAGE_THRESHOLDS[armor_stage + 1]
+func part_mask() -> int:
+	return Suit.mask(collected_shards)
 
 
-func can_advance() -> bool:
-	return armor_stage < MAX_STAGE and shards >= STAGE_THRESHOLDS[armor_stage + 1]
+func part_count() -> int:
+	var count := 0
+	for slot in Suit.PART_NAMES.size():
+		if part_mask() & (1 << slot):
+			count += 1
+	return count
 
 
-func advance_stage() -> bool:
-	if not can_advance():
+func assemble_suit() -> bool:
+	if suit_ready or part_mask() != Suit.FULL:
 		return false
-	armor_stage += 1
-	stage_changed.emit(armor_stage)
-	message_requested.emit("Kostum naik: %s" % STAGE_NAMES[armor_stage])
+	suit_ready = true
+	suit_changed.emit()
+	message_requested.emit("Kostum lengkap! X untuk jurus, Q untuk ganti elemen")
 	save_game()
 	return true
 
 
-func stage_name() -> String:
-	return STAGE_NAMES[clampi(armor_stage, 0, MAX_STAGE)]
+func cycle_element() -> void:
+	if not suit_ready:
+		return
+	element = (element + 1) % Suit.ELEMENT_NAMES.size()
+	suit_changed.emit()
+	message_requested.emit("Jurus %s aktif" % Suit.ELEMENT_NAMES[element])
+	save_game()
 
 
 # ---------------------------------------------------------------------------
@@ -137,18 +179,19 @@ func save_game() -> void:
 	var data := {
 		"shards": shards,
 		"collected": collected_shards,
-		"armor_stage": armor_stage,
+		"suit_ready": suit_ready,
+		"element": element,
 		"checkpoint": [checkpoint_pos.x, checkpoint_pos.y],
 	}
-	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	var file := FileAccess.open(save_path, FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(data))
 
 
 func load_game() -> void:
-	if not FileAccess.file_exists(SAVE_PATH):
+	if not FileAccess.file_exists(save_path):
 		return
-	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var file := FileAccess.open(save_path, FileAccess.READ)
 	if not file:
 		return
 	var parsed: Variant = JSON.parse_string(file.get_as_text())
@@ -161,7 +204,8 @@ func load_game() -> void:
 	if typeof(collected) == TYPE_ARRAY:
 		for id in collected:
 			collected_shards.append(str(id))
-	armor_stage = clampi(int(data.get("armor_stage", 0)), 0, MAX_STAGE)
+	suit_ready = data.get("suit_ready", false) == true and part_mask() == Suit.FULL
+	element = clampi(int(data.get("element", Suit.FIRE)), 0, Suit.ELEMENT_NAMES.size() - 1)
 	hearts = max_hearts
 	var cp: Variant = data.get("checkpoint", [220, 640])
 	if typeof(cp) == TYPE_ARRAY and cp.size() == 2:
@@ -171,12 +215,13 @@ func load_game() -> void:
 func restart_run() -> void:
 	shards = 0
 	collected_shards.clear()
-	armor_stage = 0
+	suit_ready = false
+	element = Suit.FIRE
 	hearts = max_hearts
 	checkpoint_pos = spawn_pos
 	level_finished = false
 	shards_changed.emit(shards)
-	stage_changed.emit(armor_stage)
+	suit_changed.emit()
 	hearts_changed.emit(hearts)
 	message_requested.emit("Mulai ulang")
 	save_game()

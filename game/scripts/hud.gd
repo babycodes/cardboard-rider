@@ -1,5 +1,5 @@
 extends CanvasLayer
-## HUD: shards, armor stage, hearts, prompts, messages, and the level-complete panel.
+const Suit := preload("res://scripts/cardboard_suit.gd")
 
 const HEART_TEXTURE: Texture2D = preload("res://assets/level/ui/heart.png")
 
@@ -10,6 +10,7 @@ var heart_icons: Array[TextureRect] = []
 var hint_label: Label
 var message_label: Label
 var prompt_label: Label
+var confirm_label: Label
 var complete_panel: Control
 var message_tween: Tween
 
@@ -17,10 +18,11 @@ var message_tween: Tween
 func _ready() -> void:
 	add_to_group("hud")
 	_build()
-	Game.shards_changed.connect(_on_shards_changed)
-	Game.stage_changed.connect(_on_stage_changed)
+	Game.suit_changed.connect(_on_suit_changed)
 	Game.hearts_changed.connect(_on_hearts_changed)
 	Game.message_requested.connect(flash_message)
+	Game.confirm_requested.connect(show_confirm)
+	Game.confirm_cleared.connect(clear_confirm)
 	refresh()
 
 
@@ -49,8 +51,8 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
-	shards_label = _label("Serpihan: 0", 22)
-	stage_label = _label("Tahap 0 — Anak biasa", 22)
+	shards_label = _label("Bagian kostum: 0/5", 22)
+	stage_label = _label("Anak biasa", 22)
 	column.add_child(shards_label)
 	column.add_child(stage_label)
 
@@ -66,7 +68,7 @@ func _build() -> void:
 		hearts_row.add_child(icon)
 		heart_icons.append(icon)
 
-	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E interaksi · R respawn · F2 ulang", 17)
+	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · J jurus · U ganti elemen · R respawn · F2 ulang", 17)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -42
 	hint_label.offset_bottom = -12
@@ -81,6 +83,15 @@ func _build() -> void:
 	prompt_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_label.modulate = Color(1.0, 0.92, 0.6, 1.0)
 	root.add_child(prompt_label)
+
+	confirm_label = _label("", 20)
+	confirm_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	confirm_label.offset_top = -134
+	confirm_label.offset_bottom = -98
+	confirm_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	confirm_label.modulate = Color(1.0, 0.72, 0.35, 1.0)
+	confirm_label.visible = false
+	root.add_child(confirm_label)
 
 	message_label = _label("", 28)
 	message_label.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -107,7 +118,7 @@ func _build() -> void:
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column2.add_child(title)
 
-	var sub := _label("Kardus Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang", 24)
+	var sub := _label("Cardboard Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang (tekan 2×)", 24)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	column2.add_child(sub)
 
@@ -124,17 +135,22 @@ func _label(text: String, size: int) -> Label:
 
 
 func refresh() -> void:
-	_on_shards_changed(Game.shards)
-	_on_stage_changed(Game.armor_stage)
+	_on_suit_changed()
 	_on_hearts_changed(Game.hearts)
 
 
-func _on_shards_changed(total: int) -> void:
-	shards_label.text = "Serpihan: %d" % total
-
-
-func _on_stage_changed(stage: int) -> void:
-	stage_label.text = "Tahap %d — %s" % [stage, Game.stage_name()]
+func _on_suit_changed() -> void:
+	shards_label.text = "Bagian kostum: %d/5" % Game.part_count()
+	if Game.suit_ready:
+		stage_label.text = "Jurus %s  [X]" % Suit.ELEMENT_NAMES[Game.element]
+		stage_label.modulate = Suit.COLORS[Game.element]
+		return
+	var slots: Array[String] = []
+	var mask := Game.part_mask()
+	for slot in Suit.PART_NAMES.size():
+		slots.append("%s%s" % ["✓ " if mask & (1 << slot) else "· ", Suit.PART_NAMES[slot]])
+	stage_label.text = "%s\n%s" % ["   ".join(slots.slice(0, 2)), "   ".join(slots.slice(2))]
+	stage_label.modulate = Color.WHITE
 
 
 func _on_hearts_changed(hearts: int) -> void:
@@ -158,7 +174,17 @@ func flash_message(text: String) -> void:
 	message_tween.tween_property(message_label, "modulate:a", 0.0, 0.6)
 
 
+func show_confirm(text: String) -> void:
+	confirm_label.text = text
+	confirm_label.visible = true
+
+
+func clear_confirm() -> void:
+	confirm_label.visible = false
+
+
 func show_complete() -> void:
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0
+	clear_confirm()

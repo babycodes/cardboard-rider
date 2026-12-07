@@ -43,16 +43,12 @@ func _ready() -> void:
 	var player := $Player
 	player.global_position = Game.checkpoint_pos
 	_setup_camera(player)
-	var stage_env := OS.get_environment("KARDUS_STAGE")
-	if stage_env != "":
-		Game.armor_stage = clampi(int(stage_env), 0, 4)
-		Game.stage_changed.emit(Game.armor_stage)
 	var shot_pos := OS.get_environment("KARDUS_SHOT_POS")
 	if shot_pos != "":
 		var parts := shot_pos.split(",")
 		if parts.size() == 2:
 			player.global_position = Vector2(float(parts[0]), float(parts[1]))
-	Game.message_requested.emit("Kumpulkan 3 serpihan kardus")
+	Game.message_requested.emit("Temukan lima bagian kostum kardus")
 	if OS.get_environment("KARDUS_SHOT") == "1":
 		_auto_screenshot()
 	if OS.get_environment("KARDUS_TEST") == "1":
@@ -74,69 +70,132 @@ func _press(action: String) -> void:
 	await get_tree().physics_frame
 
 
-func _check(name: String, ok: bool, detail := "") -> void:
-	print("TEST %s %s %s" % ["PASS" if ok else "FAIL", name, detail])
+func _check(name: String, ok: bool) -> bool:
+	print("TEST %s %s" % ["PASS" if ok else "FAIL", name])
+	return ok
 
 
 func _run_smoke_test() -> void:
 	var player := $Player
+	var bot := $FinalBoxBot
 	var failures := 0
 	$BoxBot.queue_free()
 	Game.shards = 0
 	Game.collected_shards.clear()
-	Game.armor_stage = 0
+	Game.suit_ready = false
+	Game.element = Game.Suit.FIRE
 	Game.level_finished = false
 	Game.checkpoint_pos = Vector2(220, 640)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
 	await _wait_frames(10)
 
-	player.global_position = Vector2(360, 640)
-	await _wait_frames(8)
-	_check("shard_1", Game.shards >= 1, "shards=%d" % Game.shards)
-	if Game.shards < 1: failures += 1
+	await _press("element_power")
+	if not _check("power locked on spawn", not player.try_power()):
+		failures += 1
 
-	player.global_position = Vector2(700, 505)
+	var start_x: float = player.global_position.x
+	Input.action_press("move_right")
+	await _wait_frames(12)
+	Input.action_release("move_right")
+	Input.action_press("move_left")
 	await _wait_frames(8)
-	_check("shard_2", Game.shards >= 2, "shards=%d" % Game.shards)
-	if Game.shards < 2: failures += 1
+	Input.action_release("move_left")
+	if not _check("responsive run and reverse", player.global_position.x > start_x and player.velocity.x < -200.0 and player.facing == -1):
+		failures += 1
+	player.velocity = Vector2.ZERO
 
-	player.global_position = Vector2(1310, 590)
-	await _wait_frames(8)
-	_check("shard_3", Game.shards >= 3, "shards=%d" % Game.shards)
-	if Game.shards < 3: failures += 1
+	var pickup_positions := [Vector2(360, 640), Vector2(700, 544), Vector2(1315, 625)]
+	for index in pickup_positions.size():
+		player.global_position = pickup_positions[index]
+		await _wait_frames(8)
+		if not _check("pickup %d" % (index + 1), Game.part_count() == index + 1):
+			failures += 1
 
 	player.global_position = Vector2(1400, 640)
 	await _wait_frames(8)
 	await _press("interact")
-	await _wait_frames(3)
-	_check("workbench_stage", Game.armor_stage == 1, "stage=%d" % Game.armor_stage)
-	if Game.armor_stage != 1: failures += 1
+	if not _check("partial suit cannot activate", not Game.suit_ready and not player.try_power()):
+		failures += 1
+	if not _check("duplicate pickup ignored", not Game.collect_shard("shard_360_600") and Game.part_count() == 3):
+		failures += 1
 
-	# Let the Unlock animation finish (it locks controls for 1.3 s).
-	await _wait_frames(95)
 	player.global_position = Vector2(1900, 640)
 	await _wait_frames(8)
 	var y_before: float = player.global_position.y
 	Input.action_press("move_up")
 	await _wait_frames(45)
 	Input.action_release("move_up")
-	var climbed: float = y_before - player.global_position.y
-	_check("ladder_climb", climbed > 40.0, "climbed=%.1f" % climbed)
-	if climbed <= 40.0: failures += 1
+	if not _check("ladder climb", y_before - player.global_position.y > 40.0):
+		failures += 1
 
-	player.global_position = Vector2(2380, 640)
+	for pickup in [Vector2(2200, 400), Vector2(2948, 544)]:
+		player.global_position = pickup
+		await _wait_frames(8)
+	if not _check("five distinct slots", Game.part_mask() == Game.Suit.FULL):
+		failures += 1
+
+	player.global_position = Vector2(3100, 640)
 	await _wait_frames(8)
-	var at_checkpoint := Game.checkpoint_pos.distance_to(Vector2(2380, 640)) < 4.0
-	_check("checkpoint", at_checkpoint, "cp=%s" % str(Game.checkpoint_pos))
-	if not at_checkpoint: failures += 1
+	await _press("interact")
+	if not _check("workbench activates all five pieces", Game.suit_ready and Game.element == Game.Suit.FIRE):
+		failures += 1
+	await _wait_frames(40)
+
+	await _press("cycle_element")
+	if not _check("ice selection", Game.element == Game.Suit.ICE):
+		failures += 1
+	player.facing = 1
+	await _press("element_power")
+	await _wait_frames(34)
+	if not _check("ice freezes real enemy", is_instance_valid(bot) and bot.frozen > 0.0):
+		failures += 1
+	await _wait_frames(10)
+
+	await _press("cycle_element")
+	await _press("element_power")
+	var wind_worked: bool = Game.element == Game.Suit.WIND and player.velocity.y < -400.0
+	if not _check("wind boosts player and cannot repeat immediately", wind_worked and not player.try_power()):
+		failures += 1
+	await _wait_frames(67)
+
+	await _press("cycle_element")
+	await _press("element_power")
+	await _wait_frames(35)
+	if not _check("fire defeats real enemy", Game.element == Game.Suit.FIRE and (not is_instance_valid(bot) or bot.defeated)):
+		failures += 1
+
+	Game.suit_ready = false
+	Game.collected_shards.clear()
+	Game.load_game()
+	if not _check("save restores parts and activated suit", Game.suit_ready and Game.part_count() == 5):
+		failures += 1
+
+	# The checkpoint must trigger when flying above the flag, not only on touch.
+	Game.checkpoint_pos = Vector2(220, 640)
+	player.global_position = Vector2(2380, 300)
+	await _wait_frames(8)
+	if not _check("checkpoint triggers above the flag", Game.checkpoint_pos.distance_to(Vector2(2380, 640)) < 4.0):
+		failures += 1
+
+	# Respawn needs a confirmation press.
+	player.global_position = Vector2(2600, 640)
+	await _wait_frames(4)
+	Game._request_confirm("respawn")
+	await _wait_frames(3)
+	if not _check("respawn waits for confirmation", absf(player.global_position.x - 2600.0) < 12.0):
+		failures += 1
+	Game._request_confirm("respawn")
+	await _wait_frames(3)
+	if not _check("respawn confirmed returns to checkpoint", player.global_position.distance_to(Game.checkpoint_pos) < 6.0):
+		failures += 1
 
 	player.global_position = Vector2(3650, 640)
 	await _wait_frames(8)
-	_check("exit", Game.level_finished, "finished=%s" % str(Game.level_finished))
-	if not Game.level_finished: failures += 1
+	if not _check("exit", Game.level_finished):
+		failures += 1
 
+	await get_tree().create_timer(0.45).timeout
 	print("TEST SUMMARY failures=%d" % failures)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.SAVE_PATH))
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(Game.save_path))
 	get_tree().quit(1 if failures > 0 else 0)
 
 
