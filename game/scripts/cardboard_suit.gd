@@ -3,9 +3,12 @@ extends RefCounted
 const FIRE := 0
 const ICE := 1
 const WIND := 2
+const PORTAL := 3
+const DRAGON := 4
+const LIGHT := 5
 const PART_NAMES := ["Tangan kiri", "Tangan kanan", "Kaki kiri", "Kaki kanan", "Kepala"]
-const ELEMENT_NAMES := ["Api", "Es", "Angin"]
-const COLORS := [Color("#fa7856"), Color("#73dcfa"), Color("#a4e58d")]
+const ELEMENT_NAMES := ["Api", "Es", "Angin", "Portal", "Naga", "Cahaya"]
+const COLORS := [Color("#fa7856"), Color("#73dcfa"), Color("#a4e58d"), Color("#b18cff"), Color("#ffb347"), Color("#fff39a")]
 const FULL := 0b11111
 
 # Keep IDs tied to the existing save format. They are stable even when level art moves.

@@ -1,17 +1,26 @@
 extends CanvasLayer
 const Suit := preload("res://scripts/cardboard_suit.gd")
 
-const HEART_TEXTURE: Texture2D = preload("res://assets/level/ui/heart.png")
+const RiderIcons := preload("res://scripts/rider_hud_icons.gd")
+const ElementIcon := preload("res://scripts/element_icon.gd")
 
-var shards_label: Label
-var stage_label: Label
-var hearts_row: HBoxContainer
-var heart_icons: Array[TextureRect] = []
+var element_icon: Control
+var buff_label: Label
+var stack_label: Label
+var naga_stack_label: Label
+var collection_icons: Control
+var vitals_icons: Control
 var hint_label: Label
 var message_label: Label
 var prompt_label: Label
 var confirm_label: Label
 var complete_panel: Control
+var complete_title: Label
+var complete_subtitle: Label
+var level_label: Label
+var boss_label: Label
+var boss_bars: Array[ProgressBar] = []
+var boss_hint: Label
 var message_tween: Tween
 
 
@@ -19,7 +28,8 @@ func _ready() -> void:
 	add_to_group("hud")
 	_build()
 	Game.suit_changed.connect(_on_suit_changed)
-	Game.hearts_changed.connect(_on_hearts_changed)
+	Game.vitals_changed.connect(_on_vitals_changed)
+	Game.buffs_changed.connect(_on_buffs_changed)
 	Game.message_requested.connect(flash_message)
 	Game.confirm_requested.connect(show_confirm)
 	Game.confirm_cleared.connect(clear_confirm)
@@ -51,30 +61,76 @@ func _build() -> void:
 	column.add_theme_constant_override("separation", 6)
 	panel.add_child(column)
 
-	shards_label = _label("Bagian kostum: 0/5", 22)
-	stage_label = _label("Anak biasa", 22)
-	column.add_child(shards_label)
-	column.add_child(stage_label)
+	level_label = _label("", 21)
+	column.add_child(level_label)
+	collection_icons = RiderIcons.new()
+	collection_icons.is_inventory = true
+	collection_icons.tooltip_text = "Pelindung tangan kiri dan kanan, kaki kiri dan kanan, serta helm."
+	collection_icons.custom_minimum_size = Vector2(145, 26)
+	column.add_child(collection_icons)
+	var element_row := HBoxContainer.new()
+	element_row.add_theme_constant_override("separation", 8)
+	column.add_child(element_row)
+	element_icon = ElementIcon.new()
+	element_icon.custom_minimum_size = Vector2(30, 30)
+	element_row.add_child(element_icon)
+	buff_label = _label("", 17)
+	buff_label.add_theme_color_override("font_color", Color("#ffd66e"))
+	element_row.add_child(buff_label)
+	stack_label = _label("", 16)
+	stack_label.add_theme_color_override("font_color", Color("#c9a6ff"))
+	element_row.add_child(stack_label)
+	naga_stack_label = _label("", 16)
+	naga_stack_label.add_theme_color_override("font_color", Color("#ffcf7a"))
+	element_row.add_child(naga_stack_label)
+	vitals_icons = RiderIcons.new()
+	vitals_icons.custom_minimum_size = Vector2(110, 28)
+	column.add_child(vitals_icons)
 
-	hearts_row = HBoxContainer.new()
-	hearts_row.add_theme_constant_override("separation", 4)
-	column.add_child(hearts_row)
-	for i in Game.max_hearts:
-		var icon := TextureRect.new()
-		icon.texture = HEART_TEXTURE
-		icon.custom_minimum_size = Vector2(34, 30)
-		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		hearts_row.add_child(icon)
-		heart_icons.append(icon)
+	var boss_panel := VBoxContainer.new()
+	boss_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	boss_panel.offset_left = -210.0
+	boss_panel.offset_right = 210.0
+	boss_panel.offset_top = 22.0
+	root.add_child(boss_panel)
+	boss_label = _label("", 23)
+	boss_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_panel.add_child(boss_label)
+	var bars := HBoxContainer.new()
+	bars.add_theme_constant_override("separation", 5)
+	boss_panel.add_child(bars)
+	for i in 3:
+		var bar := ProgressBar.new()
+		bar.custom_minimum_size.y = 16.0
+		bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bar.show_percentage = false
+		var fill := StyleBoxFlat.new()
+		fill.bg_color = [Color("#df846f"), Color("#efb468"), Color("#c594d3")][i]
+		fill.set_corner_radius_all(3)
+		var frame := StyleBoxFlat.new()
+		frame.bg_color = Color("#4d3541")
+		frame.set_corner_radius_all(3)
+		bar.add_theme_stylebox_override("fill", fill)
+		bar.add_theme_stylebox_override("background", frame)
+		bars.add_child(bar)
+		boss_bars.append(bar)
+		bar.hide()
+	boss_hint = _label("", 17)
+	boss_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	boss_panel.add_child(boss_hint)
+	boss_label.hide()
+	boss_hint.hide()
 
-	hint_label = _label("A/D atau ←/→ jalan · Space lompat · W/S tangga · E rakit · J jurus · U ganti elemen · R respawn · F2 ulang", 17)
+	hint_label = _label("A/D gerak · Space lompat · ↓ tunduk · W/S tangga · E rakit · J jurus · U elemen · K ultimate · C skil · F void · G rubah · V jepit · R respawn · F2 ulang", 15)
 	hint_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	hint_label.offset_top = -42
 	hint_label.offset_bottom = -12
 	hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_label.modulate = Color(1, 1, 1, 0.85)
 	root.add_child(hint_label)
+	var touch_ui = get_node_or_null("/root/TouchUI")
+	if touch_ui and touch_ui.visible:
+		hint_label.visible = false
 
 	prompt_label = _label("", 22)
 	prompt_label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -114,13 +170,28 @@ func _build() -> void:
 	column2.add_theme_constant_override("separation", 20)
 	center.add_child(column2)
 
-	var title := _label("LEVEL SELESAI!", 64)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column2.add_child(title)
+	complete_title = _label("", 64)
+	complete_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column2.add_child(complete_title)
+	complete_subtitle = _label("", 24)
+	complete_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	column2.add_child(complete_subtitle)
 
-	var sub := _label("Cardboard Rider berhasil keluar halaman.\nR = respawn · F2 = mulai ulang (tekan 2×)", 24)
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	column2.add_child(sub)
+
+func set_level_title(number: int, area: String) -> void:
+	level_label.text = "Level %02d  ·  %s" % [number, area]
+
+
+func update_boss(title: String, total: int, layer_hp: int, layers: int, phase: int, attack: String) -> void:
+	boss_label.text = "%s  ·  Fase %d/%d" % [title, phase + 1, layers]
+	boss_label.visible = total > 0
+	boss_hint.text = attack
+	boss_hint.visible = total > 0 and not attack.is_empty()
+	for i in boss_bars.size():
+		var bar := boss_bars[i]
+		bar.visible = total > 0 and i < layers
+		bar.max_value = layer_hp
+		bar.value = clampi(total - layer_hp * (layers - 1 - i), 0, layer_hp)
 
 
 func _label(text: String, size: int) -> Label:
@@ -136,26 +207,30 @@ func _label(text: String, size: int) -> Label:
 
 func refresh() -> void:
 	_on_suit_changed()
-	_on_hearts_changed(Game.hearts)
+	_on_vitals_changed(Game.half_hearts, Game.armor)
+	_on_buffs_changed()
 
 
 func _on_suit_changed() -> void:
-	shards_label.text = "Bagian kostum: %d/5" % Game.part_count()
-	if Game.suit_ready:
-		stage_label.text = "Jurus %s  [X]" % Suit.ELEMENT_NAMES[Game.element]
-		stage_label.modulate = Suit.COLORS[Game.element]
-		return
-	var slots: Array[String] = []
-	var mask := Game.part_mask()
-	for slot in Suit.PART_NAMES.size():
-		slots.append("%s%s" % ["✓ " if mask & (1 << slot) else "· ", Suit.PART_NAMES[slot]])
-	stage_label.text = "%s\n%s" % ["   ".join(slots.slice(0, 2)), "   ".join(slots.slice(2))]
-	stage_label.modulate = Color.WHITE
+	collection_icons.parts_mask = Game.part_mask()
+	collection_icons.queue_redraw()
+	element_icon.element = Game.element
+	element_icon.enabled = Game.suit_ready
+	element_icon.queue_redraw()
 
 
-func _on_hearts_changed(hearts: int) -> void:
-	for i in heart_icons.size():
-		heart_icons[i].modulate = Color(1, 1, 1, 1) if i < hearts else Color(0.2, 0.2, 0.2, 0.75)
+func _on_buffs_changed() -> void:
+	buff_label.text = "TEMBAKAN 2×" if Game.has_double_shot() else ""
+	stack_label.text = "P %d/%d" % [Game.portal_stacks, Game.VOID_COST]
+	naga_stack_label.text = "N %d/%d" % [Game.dragon_stacks, Game.DRAGON_ULT_COST]
+
+
+func _on_vitals_changed(half_hearts: int, armor: int) -> void:
+	vitals_icons.half_hearts = half_hearts
+	vitals_icons.armor = armor
+	vitals_icons.show_armor = Game.suit_ready
+	vitals_icons.custom_minimum_size = Vector2(35.0 * Game.max_hearts + 6.0, 50.0 if Game.suit_ready else 28.0)
+	vitals_icons.queue_redraw()
 
 
 func show_prompt(text: String) -> void:
@@ -184,6 +259,8 @@ func clear_confirm() -> void:
 
 
 func show_complete() -> void:
+	complete_title.text = "KAMPANYE SELESAI!" if Game.campaign_finished else "LEVEL %02d SELESAI!" % Game.level_number
+	complete_subtitle.text = "Kamu menyelesaikan 100 level dan menaklukkan 20 boss.\nF2 dua kali untuk bermain lagi." if Game.campaign_finished else "Tekan E untuk lanjut ke level %02d" % (Game.level_number + 1)
 	complete_panel.visible = true
 	prompt_label.text = ""
 	message_label.modulate.a = 0.0

@@ -1,6 +1,7 @@
 extends Area2D
 ## Collectible cardboard shard. Bobs gently and disappears when touched.
 
+const PartIcon := preload("res://scripts/part_icon.gd")
 const Suit := preload("res://scripts/cardboard_suit.gd")
 
 @export var pickup_id := ""
@@ -38,6 +39,6 @@ func _draw() -> void:
 	if not Suit.PART_IDS.has(shard_id):
 		return
 	var slot: int = Suit.PART_IDS[shard_id]
-	var label: String = ["T", "T", "K", "K", "H"][slot]
-	draw_circle(Vector2(18, -12), 12, Color("#493238"), true, -1, true)
-	draw_string(ThemeDB.fallback_font, Vector2(13, -7), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#ffe1a6"))
+	var point := Vector2(18, -12)
+	draw_circle(point, 12, Color("#493238"), true, -1, true)
+	PartIcon.paint(self, slot, point, Color("#ffe1a6"))
